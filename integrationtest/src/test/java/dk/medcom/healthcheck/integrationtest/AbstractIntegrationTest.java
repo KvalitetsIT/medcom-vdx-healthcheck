@@ -6,10 +6,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.Network;
-import org.testcontainers.containers.output.Slf4jLogConsumer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.utility.MountableFile;
 
 import java.io.IOException;
 import java.net.URI;
@@ -18,11 +14,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermission;
 import java.time.Duration;
-import java.util.Set;
 
 public abstract class AbstractIntegrationTest {
     private static final Logger logger = LoggerFactory.getLogger(AbstractIntegrationTest.class);
@@ -40,14 +32,9 @@ public abstract class AbstractIntegrationTest {
     static final String KEYCLOAK_REDIRECT_URI = "http://localhost/healthcheck/callback";
     static final String KEYCLOAK_USERNAME = "testuser";
     static final String KEYCLOAK_PASSWORD = "testpassword";
-    private static final String KEYCLOAK_ADMIN_USERNAME = "admin";
-    private static final String KEYCLOAK_ADMIN_PASSWORD = "admin";
-    private static final String KEYCLOAK_NETWORK_ALIAS = "keycloak";
-    private static final int KEYCLOAK_PORT = 8080;
-    private static final String KEYCLOAK_THEME_IMAGE = "kvalitetsit/medcom-vdx-keycloak-theme:1.4.4";
 
     public static GenericContainer<?> healthcheckService;
-    private static GenericContainer<?> keycloak;
+    private static ServiceStarter serviceStarter;
     private static String apiBasePath;
 
     @AfterAll
@@ -66,103 +53,19 @@ public abstract class AbstractIntegrationTest {
         boolean runInDocker = Boolean.getBoolean("runInDocker");
         logger.info("Running integration test in docker container: {}", runInDocker);
 
-        var dockerNetwork = Network.newNetwork();
-        startKeycloak(dockerNetwork);
-        // Keycloak's pages must be reachable from where the health check runs.
-        createIdentityProvider(runInDocker ? "http://" + KEYCLOAK_NETWORK_ALIAS + ":" + KEYCLOAK_PORT : keycloakBaseUrl());
-
-        var serviceStarter = new ServiceStarter();
+        serviceStarter = new ServiceStarter();
 
         if(runInDocker) {
-            var keycloakTokenUrl = "http://" + KEYCLOAK_NETWORK_ALIAS + ":" + KEYCLOAK_PORT + KEYCLOAK_TOKEN_PATH;
-            healthcheckService = serviceStarter.startServicesInDocker(dockerNetwork, keycloakTokenUrl);
+            healthcheckService = serviceStarter.startServicesInDocker();
             apiBasePath = "http://" + healthcheckService.getHost() + ":" + healthcheckService.getMappedPort(8080);
         } else {
-            serviceStarter.startServices(keycloakBaseUrl() + KEYCLOAK_TOKEN_PATH);
+            serviceStarter.startServices();
             apiBasePath = "http://localhost:8080";
         }
     }
 
-    /**
-     * Start a real Keycloak, so the health check is tested against Keycloak's actual login pages.
-     */
-    private static void startKeycloak(Network dockerNetwork) throws IOException {
-        keycloak = new GenericContainer<>("quay.io/keycloak/keycloak:26.4.0")
-                .withCopyFileToContainer(MountableFile.forHostPath(keycloakThemeJar()), "/opt/keycloak/providers/medcom-vdx-keycloak-theme.jar")
-                .withNetwork(dockerNetwork)
-                .withNetworkAliases(KEYCLOAK_NETWORK_ALIAS)
-                .withCopyFileToContainer(MountableFile.forClasspathResource("keycloak/test-realm.json"), "/opt/keycloak/data/import/test-realm.json")
-                .withCopyFileToContainer(MountableFile.forClasspathResource("keycloak/idp-realm.json"), "/opt/keycloak/data/import/idp-realm.json")
-                .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", KEYCLOAK_ADMIN_USERNAME)
-                .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", KEYCLOAK_ADMIN_PASSWORD)
-                .withCommand("start-dev", "--import-realm")
-                .withExposedPorts(KEYCLOAK_PORT)
-                .waitingFor(Wait.forHttp("/realms/" + KEYCLOAK_REALM).forPort(KEYCLOAK_PORT).forStatusCode(200))
-                .withStartupTimeout(Duration.ofMinutes(3));
-        keycloak.start();
-        keycloak.followOutput(new Slf4jLogConsumer(LoggerFactory.getLogger("keycloak")));
-    }
-
-    /**
-     * The MedCom login theme used by the broker realm, as in medcom-vdx-borgerrettet. The IdP button is found by its id from this theme.
-     */
-    private static Path keycloakThemeJar() throws IOException {
-        try(var theme = new GenericContainer<>(KEYCLOAK_THEME_IMAGE).withCommand("sleep", "300")) {
-            theme.start();
-            var themeJar = Files.createTempFile("theme", ".jar");
-            theme.copyFileFromContainer("/module/medcom-vdx-keycloak-theme-1.0.0.jar", themeJar.toString());
-            Files.setPosixFilePermissions(themeJar, Set.of(PosixFilePermission.OTHERS_READ, PosixFilePermission.OWNER_READ, PosixFilePermission.GROUP_READ));
-            return themeJar;
-        }
-    }
-
-    /**
-     * Create the identity provider in the broker realm. It is created here as the authorization URL used by the browser
-     * depends on where the health check runs. Back channel calls are made by Keycloak to itself. User info is disabled
-     * as the issuer of the token differs from the back channel URL; the claims are taken from the ID token instead.
-     */
-    private static void createIdentityProvider(String browserBaseUrl) throws IOException {
-        var idpUrl = "/realms/" + KEYCLOAK_IDP_REALM + "/protocol/openid-connect";
-        var backChannelUrl = "http://localhost:" + KEYCLOAK_PORT + idpUrl;
-        var identityProvider = """
-                {
-                  "alias": "%s",
-                  "providerId": "oidc",
-                  "enabled": true,
-                  "config": {
-                    "authorizationUrl": "%s",
-                    "tokenUrl": "%s",
-                    "disableUserInfo": "true",
-                    "logoutUrl": "%s",
-                    "backchannelSupported": "true",
-                    "clientId": "broker",
-                    "clientSecret": "broker-secret",
-                    "clientAuthMethod": "client_secret_post",
-                    "defaultScope": "openid profile email",
-                    "validateSignature": "false",
-                    "syncMode": "FORCE"
-                  }
-                }
-                """.formatted(KEYCLOAK_BROKER_IDP, browserBaseUrl + idpUrl + "/auth", backChannelUrl + "/token", backChannelUrl + "/logout");
-
-        try(var httpClient = HttpClient.newHttpClient()) {
-            var response = httpClient.send(HttpRequest.newBuilder(URI.create(keycloakBaseUrl() + "/admin/realms/" + KEYCLOAK_REALM + "/identity-provider/instances"))
-                            .header("Authorization", "Bearer " + adminToken(httpClient))
-                            .header("Content-Type", "application/json")
-                            .POST(HttpRequest.BodyPublishers.ofString(identityProvider))
-                            .build(),
-                    HttpResponse.BodyHandlers.ofString());
-            if(response.statusCode() != 201) {
-                throw new IllegalStateException("Could not create identity provider. Status: %s, body: %s".formatted(response.statusCode(), response.body()));
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException(e);
-        }
-    }
-
     private static String keycloakBaseUrl() {
-        return "http://" + keycloak.getHost() + ":" + keycloak.getMappedPort(KEYCLOAK_PORT);
+        return serviceStarter.keycloakBaseUrl();
     }
 
     /**
@@ -215,16 +118,8 @@ public abstract class AbstractIntegrationTest {
         return usersArray.isEmpty() ? null : usersArray.get(0).getAsJsonObject().get("id").getAsString();
     }
 
-    /**
-     * Admin token for the test only. admin-cli in the master realm only supports the password grant.
-     */
     private static String adminToken(HttpClient httpClient) throws IOException, InterruptedException {
-        var tokenResponse = httpClient.send(HttpRequest.newBuilder(URI.create(keycloakBaseUrl() + "/realms/master/protocol/openid-connect/token"))
-                        .header("Content-Type", "application/x-www-form-urlencoded")
-                        .POST(HttpRequest.BodyPublishers.ofString("grant_type=password&client_id=admin-cli&username=%s&password=%s".formatted(KEYCLOAK_ADMIN_USERNAME, KEYCLOAK_ADMIN_PASSWORD)))
-                        .build(),
-                HttpResponse.BodyHandlers.ofString());
-        return JsonParser.parseString(tokenResponse.body()).getAsJsonObject().get("access_token").getAsString();
+        return serviceStarter.keycloakAdminToken(httpClient);
     }
 
     private static String adminGet(HttpClient httpClient, String adminToken, String url) throws IOException, InterruptedException {

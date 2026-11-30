@@ -68,9 +68,7 @@ public class KeycloakClientCredentialsClient implements KeycloakClient {
     private MultiValueMap<String, String> clientForm() {
         var form = new LinkedMultiValueMap<String, String>();
         form.add("client_id", clientId);
-        if(isSet(clientSecret)) {
-            form.add("client_secret", clientSecret);
-        }
+        form.add("client_secret", clientSecret);
         return form;
     }
 

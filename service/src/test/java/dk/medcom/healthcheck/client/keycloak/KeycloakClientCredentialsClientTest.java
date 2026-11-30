@@ -32,18 +32,9 @@ public class KeycloakClientCredentialsClientTest {
     }
 
     @Test
-    public void testPublicClientSendsNoSecret() {
-        keycloak.respondJson(200, "{\"access_token\":\"abc\"}");
-        var client = client("client", "");
-
-        assertTrue(client.login().ok());
-        assertEquals("client_id=client&grant_type=client_credentials", FakeKeycloak.body(keycloak.requests.getFirst()));
-    }
-
-    @Test
     public void testWrongStatus() {
         keycloak.respondJson(401, "{\"error\":\"invalid_grant\"}");
-        var client = client("client", null);
+        var client = client("client", "secret");
 
         var result = client.login();
 
@@ -54,7 +45,7 @@ public class KeycloakClientCredentialsClientTest {
     @Test
     public void testNoAccessToken() {
         keycloak.respondJson(200, "{}");
-        var client = client("client", null);
+        var client = client("client", "secret");
 
         var result = client.login();
 
@@ -65,7 +56,7 @@ public class KeycloakClientCredentialsClientTest {
     @Test
     public void testIoException() {
         keycloak.respond(request -> Mono.error(new IOException("Connection refused")));
-        var client = client("client", null);
+        var client = client("client", "secret");
 
         var result = client.login();
 
