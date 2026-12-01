@@ -12,9 +12,11 @@ public class TimerConfiguration {
     public static final String TIMER_NAME = "vdx_healthcheck";
     public static final String SERVICE_STS = "sts";
     public static final String SERVICE_VIDEO_API = "videoAPi";
+    public static final String SERVICE_VIDEO_API_V2 = "videoApiV2";
     public static final String SERVICE_SHORT_LINK = "shortLink";
     public static final String SERVICE_ACCESS_TOKEN_FOR_VIDEO_API = "accessTokenForVideoApi";
     public static final String PROVISION_ROOM = "provisionRoom";
+    public static final String PROVISION_ROOM_V2 = "provisionRoomV2";
     public static final String SERVICE_KEYCLOAK_CLIENT_CREDENTIALS = "keycloakClientCredentials";
     public static final String SERVICE_KEYCLOAK_USER = "keycloakUser";
 
@@ -26,6 +28,11 @@ public class TimerConfiguration {
     @Bean
     public MeterBinder videoApiTimer() {
         return createTimer(SERVICE_VIDEO_API);
+    }
+
+    @Bean
+    public MeterBinder videoApiV2Timer() {
+        return createTimer(SERVICE_VIDEO_API_V2);
     }
 
     @Bean
@@ -41,6 +48,11 @@ public class TimerConfiguration {
     @Bean
     public MeterBinder provisionTimer() {
         return createTimer(PROVISION_ROOM);
+    }
+
+    @Bean
+    public MeterBinder provisionV2Timer() {
+        return createTimer(PROVISION_ROOM_V2);
     }
 
     @Bean

@@ -55,6 +55,7 @@ public class HtmlController {
         response.addObject("allOk", allOk(result));
         response.addObject("status", createStatus(result));
         response.addObject("uuid", result.meetingUuid());
+        response.addObject("uuidV2", result.meetingUuidV2());
 
         return response;
     }
@@ -66,7 +67,8 @@ public class HtmlController {
                 createStatus("Create meeting in VideoAPI", result.videoAPi()),
                 createStatus("Access shortlink page", result.shortLink()),
                 createStatus("Login to Keycloak (client credentials)", result.keycloakClientCredentials()),
-                createStatus("Login to Keycloak (test user)", result.keycloakUser())));
+                createStatus("Login to Keycloak (test user)", result.keycloakUser()),
+                createStatus("Create meeting in VideoAPI v2", result.videoApiV2())));
 
         if (result.sms().isPresent()) {
             l.add(createStatus("Send SMS", result.sms().get()));
@@ -95,6 +97,7 @@ public class HtmlController {
                 result.shortLink().ok() &&
                 result.accessTokenForVideoApi().ok() &&
                 result.keycloakClientCredentials().ok() &&
-                result.keycloakUser().ok();
+                result.keycloakUser().ok() &&
+                result.videoApiV2().ok();
     }
 }

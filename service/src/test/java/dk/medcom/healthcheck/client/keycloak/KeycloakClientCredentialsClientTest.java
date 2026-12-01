@@ -23,6 +23,7 @@ public class KeycloakClientCredentialsClientTest {
 
         assertTrue(result.ok());
         assertNull(result.message());
+        assertEquals("abc", result.result());
 
         assertEquals(1, keycloak.requests.size());
         var request = keycloak.requests.getFirst();

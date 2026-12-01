@@ -11,12 +11,14 @@ import dk.medcom.healthcheck.client.sms.SmsClient;
 import dk.medcom.healthcheck.client.sms.model.SmsResponse;
 import dk.medcom.healthcheck.client.sms.model.SmsStatus;
 import dk.medcom.healthcheck.client.videoapi.VideoApiClient;
+import dk.medcom.healthcheck.client.videoapi.model.CreateMeeting;
 import dk.medcom.healthcheck.client.videoapi.model.Meeting;
 import dk.medcom.healthcheck.client.videoapi.model.SchedulingInfo;
 import dk.medcom.healthcheck.service.model.Status;
 import org.apache.cxf.ws.security.tokenstore.SecurityToken;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
@@ -28,6 +30,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.times;
 
 public class HealthcheckServiceImplTest {
+    private static final String KEYCLOAK_ACCESS_TOKEN = "keycloak-token";
+    private final Meeting meetingV2 = new Meeting();
     private HealthcheckService healthcheckService;
     private ShortLinkClient shortLinkClient;
     private StsClient stsClient;
@@ -38,9 +42,11 @@ public class HealthcheckServiceImplTest {
     private SmsClient smsClient;
     private KeycloakClient keycloakClientCredentialsClient;
     private KeycloakClient keycloakUserClient;
+    private VideoApiClient videoApiV2Client;
 
     @BeforeEach
     public void setup() {
+        meetingV2.setUuid(UUID.randomUUID());
         stsClient = Mockito.mock(StsClient.class);
         shortLinkClient = Mockito.mock(ShortLinkClient.class);
         authorizationClient = Mockito.mock(AuthorizationClient.class);
@@ -51,10 +57,14 @@ public class HealthcheckServiceImplTest {
 
         keycloakClientCredentialsClient = Mockito.mock(KeycloakClient.class);
         keycloakUserClient = Mockito.mock(KeycloakClient.class);
-        Mockito.when(keycloakClientCredentialsClient.login()).thenReturn(new Result<>(15L, null));
-        Mockito.when(keycloakUserClient.login()).thenReturn(new Result<>(25L, null));
+        Mockito.when(keycloakClientCredentialsClient.login()).thenReturn(new Result<>(15L, KEYCLOAK_ACCESS_TOKEN));
+        Mockito.when(keycloakUserClient.login()).thenReturn(new Result<>(25L, "user-token"));
 
-        healthcheckService = new HealthcheckServiceImpl(stsClient, shortLinkClient, authorizationClient, videoApiClient, tokenEncoder, smsAuthorizationClient, smsClient, keycloakClientCredentialsClient, keycloakUserClient);
+        videoApiV2Client = Mockito.mock(VideoApiClient.class);
+        Mockito.when(videoApiV2Client.createMeeting(Mockito.eq(KEYCLOAK_ACCESS_TOKEN), Mockito.any())).thenReturn(new Result<>(35L, meetingV2));
+        Mockito.when(videoApiV2Client.closeMeeting(KEYCLOAK_ACCESS_TOKEN, meetingV2.getUuid())).thenReturn(new Result<>(5L, meetingV2));
+
+        healthcheckService = new HealthcheckServiceImpl(stsClient, shortLinkClient, authorizationClient, videoApiClient, tokenEncoder, smsAuthorizationClient, smsClient, keycloakClientCredentialsClient, keycloakUserClient, videoApiV2Client);
     }
 
     @Test
@@ -121,6 +131,102 @@ public class HealthcheckServiceImplTest {
         assertEquals("Wrong HTTP status from Keycloak: 401", result.keycloakUser().message());
     }
 
+
+    @Test
+    public void testVideoApiV2Ok() {
+        Mockito.when(stsClient.requestToken()).thenReturn(new Result<>(false, "STS ERROR", 10L, null));
+
+        var result = healthcheckService.checkHealth();
+
+        assertStatusOk(result.videoApiV2(), 35L);
+        assertStatusOk(result.keycloakClientCredentials(), 15L);
+        assertEquals(meetingV2.getUuid(), result.meetingUuidV2());
+
+        var createMeeting = ArgumentCaptor.forClass(CreateMeeting.class);
+        Mockito.verify(keycloakClientCredentialsClient, times(1)).login();
+        Mockito.verify(videoApiV2Client, times(1)).createMeeting(Mockito.eq(KEYCLOAK_ACCESS_TOKEN), createMeeting.capture());
+        Mockito.verify(videoApiV2Client, times(1)).closeMeeting(KEYCLOAK_ACCESS_TOKEN, meetingV2.getUuid());
+        Mockito.verifyNoMoreInteractions(videoApiV2Client);
+        assertEquals("healthcheck", createMeeting.getValue().getProjectCode());
+    }
+
+    @Test
+    public void testVideoApiV2MeetingNotClosedWhenProvisioning() {
+        Mockito.when(stsClient.requestToken()).thenReturn(new Result<>(false, "STS ERROR", 10L, null));
+
+        var result = healthcheckService.checkHealthWithProvisioning();
+
+        assertStatusOk(result.videoApiV2(), 35L);
+        assertEquals(meetingV2.getUuid(), result.meetingUuidV2());
+        Mockito.verify(videoApiV2Client, times(1)).createMeeting(Mockito.eq(KEYCLOAK_ACCESS_TOKEN), Mockito.any());
+        Mockito.verifyNoMoreInteractions(videoApiV2Client);
+    }
+
+    @Test
+    public void testVideoApiV2NotCalledWhenKeycloakLoginFails() {
+        Mockito.when(stsClient.requestToken()).thenReturn(new Result<>(false, "STS ERROR", 10L, null));
+        Mockito.when(keycloakClientCredentialsClient.login()).thenReturn(new Result<>(false, "Wrong HTTP status from Keycloak: 401", 15L, null));
+
+        var result = healthcheckService.checkHealth();
+
+        assertStatusNotOk(result.keycloakClientCredentials(), 15L);
+        assertStatusNotOk(result.videoApiV2(), 0L);
+        assertEquals("Not called due to previous error.", result.videoApiV2().message());
+        assertNull(result.meetingUuidV2());
+        Mockito.verifyNoInteractions(videoApiV2Client);
+    }
+
+    @Test
+    public void testVideoApiV2CreateMeetingFails() {
+        Mockito.when(stsClient.requestToken()).thenReturn(new Result<>(false, "STS ERROR", 10L, null));
+        Mockito.when(videoApiV2Client.createMeeting(Mockito.eq(KEYCLOAK_ACCESS_TOKEN), Mockito.any())).thenReturn(new Result<>(false, "401 Unauthorized", 35L, null));
+
+        var result = healthcheckService.checkHealth();
+
+        assertStatusNotOk(result.videoApiV2(), 35L);
+        assertEquals("401 Unauthorized", result.videoApiV2().message());
+        assertNull(result.meetingUuidV2());
+        Mockito.verify(videoApiV2Client, times(0)).closeMeeting(Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    public void testGetProvisionStatusV2CloseMeetingOnProvisionedOk() {
+        var now = OffsetDateTime.now();
+        var schedulingInfo = new SchedulingInfo("PROVISIONED_OK", now.minusMinutes(10), now);
+        Mockito.when(videoApiV2Client.readSchedulingInfo(KEYCLOAK_ACCESS_TOKEN, meetingV2.getUuid())).thenReturn(new Result<>(30L, schedulingInfo));
+
+        var result = healthcheckService.getProvisionStatusV2(meetingV2.getUuid());
+
+        assertEquals("PROVISIONED_OK", result.status());
+        assertEquals(600000, result.timeToProvision());
+        Mockito.verify(keycloakClientCredentialsClient, times(1)).login();
+        Mockito.verify(videoApiV2Client, times(1)).readSchedulingInfo(KEYCLOAK_ACCESS_TOKEN, meetingV2.getUuid());
+        Mockito.verify(videoApiV2Client, times(1)).closeMeeting(KEYCLOAK_ACCESS_TOKEN, meetingV2.getUuid());
+        Mockito.verifyNoMoreInteractions(videoApiV2Client);
+        Mockito.verifyNoInteractions(stsClient, authorizationClient, videoApiClient);
+    }
+
+    @Test
+    public void testGetProvisionStatusV2NotProvisioned() {
+        var schedulingInfo = new SchedulingInfo("AWAITS_PROVISION", OffsetDateTime.now(), null);
+        Mockito.when(videoApiV2Client.readSchedulingInfo(KEYCLOAK_ACCESS_TOKEN, meetingV2.getUuid())).thenReturn(new Result<>(30L, schedulingInfo));
+
+        var result = healthcheckService.getProvisionStatusV2(meetingV2.getUuid());
+
+        assertEquals("AWAITS_PROVISION", result.status());
+        assertEquals(0, result.timeToProvision());
+        Mockito.verify(videoApiV2Client, times(0)).closeMeeting(Mockito.any(), Mockito.any());
+    }
+
+    @Test
+    public void testGetProvisionStatusV2KeycloakLoginFails() {
+        Mockito.when(keycloakClientCredentialsClient.login()).thenReturn(new Result<>(false, "Wrong HTTP status from Keycloak: 401", 15L, null));
+
+        var result = healthcheckService.getProvisionStatusV2(meetingV2.getUuid());
+
+        assertEquals("ERROR GETTING STATUS", result.status());
+        Mockito.verifyNoInteractions(videoApiV2Client);
+    }
 
     @Test
     public void testAllStsNotOk() {

@@ -38,6 +38,7 @@ public class HealthcheckController implements HealthcheckApi {
         healthcheckResponse.setVideoApiAccessToken(accessTokenForVideoApi);
         healthcheckResponse.setKeycloakClientCredentialsFlow(createStatus(serviceResponse.keycloakClientCredentials()));
         healthcheckResponse.setKeycloakUserFlow(createStatus(serviceResponse.keycloakUser()));
+        healthcheckResponse.setVideoApiV2(createStatus(serviceResponse.videoApiV2()));
 
         return ResponseEntity.ok(healthcheckResponse);
     }
@@ -54,6 +55,15 @@ public class HealthcheckController implements HealthcheckApi {
         return ResponseEntity.ok(new MeetingStatus()
                 .schedulingInfo(new SchedulingInfo(provisionStatus.status(), provisionStatus.timeToProvision()))
                 .smsInfo(new SmsInfo(smsStatus.status())));
+    }
+
+    @Override
+    public ResponseEntity<SchedulingInfo> v1VideoApiV2StatusUuidGet(UUID uuid) {
+        logger.debug("Getting Video API v2 provision status for {}.", uuid);
+
+        var provisionStatus = healthcheckService.getProvisionStatusV2(uuid);
+
+        return ResponseEntity.ok(new SchedulingInfo(provisionStatus.status(), provisionStatus.timeToProvision()));
     }
 
     private Status createStatus(dk.medcom.healthcheck.service.model.Status serviceStatus) {

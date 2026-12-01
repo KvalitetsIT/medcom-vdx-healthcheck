@@ -56,6 +56,24 @@ paths:
         '404':
           $ref: '#/components/responses/404'
 
+  /v1/video-api-v2/status/{uuid}:
+    get:
+      tags:
+        - Healthcheck
+      summary: Provision status of a meeting created in Video API v2
+      description: Provision status of a meeting created in Video API v2 by the health check. The meeting is closed when it is provisioned.
+      parameters:
+        - $ref: '#/components/parameters/uuid'
+      responses:
+        '200':
+          description: Provision status of the meeting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/scheduling-info'
+        '404':
+          $ref: '#/components/responses/404'
+
 components:
   responses:
     '204':
@@ -110,6 +128,9 @@ components:
           $ref: '#/components/schemas/status'
         keycloak-user-flow:
           description: Keycloak login as test user through the login page and an identity provider (broker) using the authorization code flow with PKCE. The session is ended again by calling logout.
+          $ref: '#/components/schemas/status'
+        video-api-v2:
+          description: Create a meeting in Video API v2 using the access token from the Keycloak client credentials login.
           $ref: '#/components/schemas/status'
 
     status:

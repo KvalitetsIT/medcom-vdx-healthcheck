@@ -14,37 +14,61 @@ table {
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
     <title>VDX Health Check</title>
     <script th:inline="javascript">
-        let fetchCount = 0;
+        const uuidV2 = /*[[${uuidV2}]]*/ null;
+
         async function getProvisionStatus() {
             let response = await fetch('/v1/status/[(${uuid})]');
-            let data = await response.json();
-            return data;
+            return await response.json();
+        }
+
+        async function getProvisionStatusV2() {
+            let response = await fetch('/v1/video-api-v2/status/' + uuidV2);
+            return await response.json();
+        }
+
+        function isProvisionDone(status) {
+            return status === 'PROVISIONED_OK' || status === 'DEPROVISION_OK';
+        }
+
+        function isSmsDone(status) {
+            return status === 'SMS NOT FOUND OR NOT SEND' || status === 'Delivered';
         }
 
         async function updateProvisionStatus() {
             let provisionStatus = document.getElementById('provisionStatus');
             let timeToProvision = document.getElementById('timeToProvision');
             let smsStatus = document.getElementById('smsStatus');
+            let provisionStatusV2 = document.getElementById('provisionStatusV2');
+            let timeToProvisionV2 = document.getElementById('timeToProvisionV2');
 
             let result = document.getElementById('result');
             let checking = document.getElementById('checking');
 
-            while(fetchCount <= 24) {
+            let v1Done = () => isProvisionDone(provisionStatus.textContent) && isSmsDone(smsStatus.textContent);
+            let v2Done = () => uuidV2 === null || isProvisionDone(provisionStatusV2.textContent);
+
+            if(uuidV2 === null) {
+                provisionStatusV2.textContent = 'NO MEETING CREATED';
+            }
+
+            for(let fetchCount = 0; fetchCount <= 24 && !(v1Done() && v2Done()); fetchCount++) {
                 await new Promise(r => setTimeout(r, 5000));
-                if((provisionStatus.textContent !== 'PROVISIONED_OK' && provisionStatus.textContent !== 'DEPROVISION_OK') || (smsStatus.textContent !== 'SMS NOT FOUND OR NOT SEND' && smsStatus.textContent !== 'Delivered')) {
-                    getProvisionStatus().then(data => {
+
+                let updates = [];
+                if(!v1Done()) {
+                    updates.push(getProvisionStatus().then(data => {
                         provisionStatus.textContent = data.scheduling_info.provision_status;
                         timeToProvision.textContent = data.scheduling_info.time_to_provision + " ms";
                         smsStatus.textContent = data.sms_info.status;
-
-                        if((data.scheduling_info.provision_status === 'PROVISIONED_OK' || data.scheduling_info.provision_status === 'DEPROVISION_OK') && (data.sms_info.status === 'SMS NOT FOUND OR NOT SEND' || data.sms_info.status === 'Delivered')) {
-                            result.removeAttribute('hidden');
-                            checking.setAttribute('hidden', 'hidden');
-                        }
-                    });
+                    }));
                 }
-
-                fetchCount++;
+                if(!v2Done()) {
+                    updates.push(getProvisionStatusV2().then(data => {
+                        provisionStatusV2.textContent = data.provision_status;
+                        timeToProvisionV2.textContent = data.time_to_provision + " ms";
+                    }));
+                }
+                await Promise.allSettled(updates);
             }
 
             result.removeAttribute('hidden');
@@ -85,6 +109,12 @@ table {
             <td>Time to provision meeting</td>
             <td id="timeToProvision"></td>
             <td id="provisionStatus"></td>
+            <td></td>
+        </tr>
+        <tr>
+            <td>Time to provision meeting (VideoAPI v2)</td>
+            <td id="timeToProvisionV2"></td>
+            <td id="provisionStatusV2"></td>
             <td></td>
         </tr>
         <tr>

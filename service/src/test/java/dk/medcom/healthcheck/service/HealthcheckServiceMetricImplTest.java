@@ -23,6 +23,7 @@ public class HealthcheckServiceMetricImplTest {
     private HealthcheckServiceMetricImpl service;
     private Timer keycloakClientCredentialsTimer;
     private Timer keycloakUserTimer;
+    private Timer videoApiV2Timer;
 
     @BeforeEach
     public void setup() {
@@ -31,6 +32,8 @@ public class HealthcheckServiceMetricImplTest {
 
         keycloakClientCredentialsTimer = Mockito.mock(Timer.class);
         keycloakUserTimer = Mockito.mock(Timer.class);
+        videoApiV2Timer = Mockito.mock(Timer.class);
+        Mockito.when(meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_VIDEO_API_V2)).thenReturn(videoApiV2Timer);
         Mockito.when(meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_KEYCLOAK_CLIENT_CREDENTIALS)).thenReturn(keycloakClientCredentialsTimer);
         Mockito.when(meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_KEYCLOAK_USER)).thenReturn(keycloakUserTimer);
 
@@ -43,7 +46,7 @@ public class HealthcheckServiceMetricImplTest {
         var shortLink = createStatus(30L);
         var accessTokenForVideoApi = createStatus(40L);
         var provisionStatus = new ProvisionStatus("PROVISIONED_OK", 1000);
-        HealthcheckResult healthcheckResult = new HealthcheckResult(sts, videoApi, shortLink, null, accessTokenForVideoApi, UUID.randomUUID(), createStatus(50L), createStatus(60L));
+        HealthcheckResult healthcheckResult = new HealthcheckResult(sts, videoApi, shortLink, null, accessTokenForVideoApi, UUID.randomUUID(), createStatus(50L), createStatus(60L), createStatus(70L), null);
 
         var stsTimer = Mockito.mock(Timer.class);
         var videoApiTimer = Mockito.mock(Timer.class);
@@ -70,6 +73,7 @@ public class HealthcheckServiceMetricImplTest {
         Mockito.verify(provisionRoomTimer, times(1)).record(provisionStatus.timeToProvision(), TimeUnit.MILLISECONDS);
         Mockito.verify(keycloakClientCredentialsTimer, times(1)).record(50L, TimeUnit.MILLISECONDS);
         Mockito.verify(keycloakUserTimer, times(1)).record(60L, TimeUnit.MILLISECONDS);
+        Mockito.verify(videoApiV2Timer, times(1)).record(70L, TimeUnit.MILLISECONDS);
     }
 
     @Test
@@ -79,7 +83,7 @@ public class HealthcheckServiceMetricImplTest {
         var shortLink = createStatus(0);
         var accessTokenForVideoApi = createStatus(40L);
         var provisionStatus = new ProvisionStatus("PROVISIONED_OK", 1000);
-        HealthcheckResult healthcheckResult = new HealthcheckResult(sts, videoApi, shortLink, null, accessTokenForVideoApi, UUID.randomUUID(), createStatus(50L), createStatus(60L));
+        HealthcheckResult healthcheckResult = new HealthcheckResult(sts, videoApi, shortLink, null, accessTokenForVideoApi, UUID.randomUUID(), createStatus(50L), createStatus(60L), createStatus(70L), null);
 
         var stsTimer = Mockito.mock(Timer.class);
         var videoApiTimer = Mockito.mock(Timer.class);
@@ -113,7 +117,7 @@ public class HealthcheckServiceMetricImplTest {
         var shortLink = createStatus(30L);
         var accessTokenForVideoApi = createStatus(40L);
         var provisionStatus = new ProvisionStatus("PROVISIONED_OK", 1000);
-        HealthcheckResult healthcheckResult = new HealthcheckResult(sts, videoApi, shortLink, null, accessTokenForVideoApi, null, createStatus(50L), createStatus(60L));
+        HealthcheckResult healthcheckResult = new HealthcheckResult(sts, videoApi, shortLink, null, accessTokenForVideoApi, null, createStatus(50L), createStatus(60L), createStatus(70L), null);
 
         var stsTimer = Mockito.mock(Timer.class);
         var videoApiTimer = Mockito.mock(Timer.class);
@@ -146,7 +150,7 @@ public class HealthcheckServiceMetricImplTest {
         service = new HealthcheckServiceMetricImpl(mockedHealthcheckService, registry);
         var ok = createStatus(10L);
         var keycloakUser = new Status(false, "Wrong HTTP status from Keycloak: 401", 60L);
-        var healthcheckResult = new HealthcheckResult(ok, ok, ok, null, ok, null, createStatus(50L), keycloakUser);
+        var healthcheckResult = new HealthcheckResult(ok, ok, ok, null, ok, null, createStatus(50L), keycloakUser, createStatus(70L), null);
         Mockito.when(mockedHealthcheckService.checkHealthWithProvisioning()).thenReturn(healthcheckResult);
 
         service.checkHealth();
@@ -159,6 +163,47 @@ public class HealthcheckServiceMetricImplTest {
         assertEquals(60d, userTimer.totalTime(TimeUnit.MILLISECONDS));
     }
 
+
+    @Test
+    public void testProvisionMetricsCollectedForV1AndV2() {
+        var registry = new SimpleMeterRegistry();
+        service = new HealthcheckServiceMetricImpl(mockedHealthcheckService, registry);
+        var ok = createStatus(10L);
+        var meetingUuid = UUID.randomUUID();
+        var meetingUuidV2 = UUID.randomUUID();
+        var healthcheckResult = new HealthcheckResult(ok, ok, ok, null, ok, meetingUuid, ok, ok, ok, meetingUuidV2);
+        Mockito.when(mockedHealthcheckService.checkHealthWithProvisioning()).thenReturn(healthcheckResult);
+        Mockito.when(mockedHealthcheckService.getProvisionStatus(meetingUuid)).thenReturn(new ProvisionStatus("PROVISIONED_OK", 1000));
+        Mockito.when(mockedHealthcheckService.getProvisionStatusV2(meetingUuidV2)).thenReturn(new ProvisionStatus("PROVISIONED_OK", 2000));
+
+        service.checkHealth();
+
+        Mockito.verify(mockedHealthcheckService, times(1)).getProvisionStatus(meetingUuid);
+        Mockito.verify(mockedHealthcheckService, times(1)).getProvisionStatusV2(meetingUuidV2);
+        var provisionTimer = registry.get(TimerConfiguration.TIMER_NAME).tag("service", TimerConfiguration.PROVISION_ROOM).timer();
+        var provisionTimerV2 = registry.get(TimerConfiguration.TIMER_NAME).tag("service", TimerConfiguration.PROVISION_ROOM_V2).timer();
+        assertEquals(1000d, provisionTimer.totalTime(TimeUnit.MILLISECONDS));
+        assertEquals(2000d, provisionTimerV2.totalTime(TimeUnit.MILLISECONDS));
+    }
+
+    @Test
+    public void testProvisionMetricsCollectedForV2OnlyWhenNoV1Meeting() {
+        var registry = new SimpleMeterRegistry();
+        service = new HealthcheckServiceMetricImpl(mockedHealthcheckService, registry);
+        var ok = createStatus(10L);
+        var meetingUuidV2 = UUID.randomUUID();
+        var healthcheckResult = new HealthcheckResult(ok, ok, ok, null, ok, null, ok, ok, ok, meetingUuidV2);
+        Mockito.when(mockedHealthcheckService.checkHealthWithProvisioning()).thenReturn(healthcheckResult);
+        Mockito.when(mockedHealthcheckService.getProvisionStatusV2(meetingUuidV2)).thenReturn(new ProvisionStatus("PROVISIONED_OK", 2000));
+
+        service.checkHealth();
+
+        Mockito.verify(mockedHealthcheckService, times(0)).getProvisionStatus(Mockito.any());
+        Mockito.verify(mockedHealthcheckService, times(1)).getProvisionStatusV2(meetingUuidV2);
+        var provisionTimerV2 = registry.get(TimerConfiguration.TIMER_NAME).tag("service", TimerConfiguration.PROVISION_ROOM_V2).timer();
+        assertEquals(2000d, provisionTimerV2.totalTime(TimeUnit.MILLISECONDS));
+        assertEquals(0, registry.find(TimerConfiguration.TIMER_NAME).tag("service", TimerConfiguration.PROVISION_ROOM).timer().count());
+    }
 
     private Status createStatus(long responseTime) {
         return new Status(true, null, responseTime);
