@@ -68,10 +68,14 @@ public class HtmlController {
                 createStatus("Access shortlink page", result.shortLink()),
                 createStatus("Login to Keycloak (client credentials)", result.keycloakClientCredentials()),
                 createStatus("Login to Keycloak (test user)", result.keycloakUser()),
-                createStatus("Create meeting in VideoAPI v2", result.videoApiV2())));
+                createStatus("Create meeting in VideoAPI v2", result.videoApiV2()),
+                createStatus("Access shortlink page (VideoAPI v2 meeting)", result.shortLinkV2())));
 
         if (result.sms().isPresent()) {
             l.add(createStatus("Send SMS", result.sms().get()));
+        }
+        if (result.smsV2().isPresent()) {
+            l.add(createStatus("Send SMS (SMS API v2)", result.smsV2().get()));
         }
 
         l.add(new Status("Total",
@@ -98,6 +102,7 @@ public class HtmlController {
                 result.accessTokenForVideoApi().ok() &&
                 result.keycloakClientCredentials().ok() &&
                 result.keycloakUser().ok() &&
-                result.videoApiV2().ok();
+                result.videoApiV2().ok() &&
+                result.shortLinkV2().ok();
     }
 }

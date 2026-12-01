@@ -60,17 +60,17 @@ paths:
     get:
       tags:
         - Healthcheck
-      summary: Provision status of a meeting created in Video API v2
-      description: Provision status of a meeting created in Video API v2 by the health check. The meeting is closed when it is provisioned.
+      summary: Provision and SMS status of a meeting created in Video API v2
+      description: Provision status of a meeting created in Video API v2 by the health check and status of the SMS sent through SMS API v2. The meeting is closed when it is provisioned.
       parameters:
         - $ref: '#/components/parameters/uuid'
       responses:
         '200':
-          description: Provision status of the meeting.
+          description: Provision and SMS status of the meeting.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/scheduling-info'
+                $ref: '#/components/schemas/meeting-status'
         '404':
           $ref: '#/components/responses/404'
 
@@ -131,6 +131,9 @@ components:
           $ref: '#/components/schemas/status'
         video-api-v2:
           description: Create a meeting in Video API v2 using the access token from the Keycloak client credentials login.
+          $ref: '#/components/schemas/status'
+        short-link-v2:
+          description: Short link status for the meeting created in Video API v2.
           $ref: '#/components/schemas/status'
 
     status:

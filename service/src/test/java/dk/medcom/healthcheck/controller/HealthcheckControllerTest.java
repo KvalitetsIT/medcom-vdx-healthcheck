@@ -2,12 +2,15 @@ package dk.medcom.healthcheck.controller;
 
 import dk.medcom.healthcheck.service.HealthcheckService;
 import dk.medcom.healthcheck.service.model.HealthcheckResult;
+import dk.medcom.healthcheck.service.model.MeetingStatus;
 import dk.medcom.healthcheck.service.model.ProvisionStatus;
+import dk.medcom.healthcheck.service.model.SmsStatus;
 import dk.medcom.healthcheck.service.model.Status;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
 import org.mockito.Mockito;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -32,7 +35,8 @@ public class HealthcheckControllerTest {
         Status keycloakClientCredentialsStatus = new Status(true, null, 50L);
         Status keycloakUserStatus = new Status(false, "Wrong HTTP status from Keycloak: 401", 60L);
         Status videoApiV2Status = new Status(true, null, 70L);
-        var serviceResponse = new HealthcheckResult(stsStatus, videoStatus, shortLinkStatus, null, accessTokenStatus, UUID.randomUUID(), keycloakClientCredentialsStatus, keycloakUserStatus, videoApiV2Status, null);
+        Status shortLinkV2Status = new Status(false, "Wrong HTTP status from short link: 404", 80L);
+        var serviceResponse = new HealthcheckResult(stsStatus, videoStatus, shortLinkStatus, null, accessTokenStatus, UUID.randomUUID(), keycloakClientCredentialsStatus, keycloakUserStatus, videoApiV2Status, null, shortLinkV2Status, Optional.empty());
 
         Mockito.when(healthcheckService.checkHealth()).thenReturn(serviceResponse);
 
@@ -74,18 +78,24 @@ public class HealthcheckControllerTest {
         assertEquals(videoApiV2Status.ok(), healthCheckResponse.getVideoApiV2().getStatus());
         assertEquals(videoApiV2Status.message(), healthCheckResponse.getVideoApiV2().getMessage());
         assertEquals(videoApiV2Status.responseTime(), healthCheckResponse.getVideoApiV2().getResponseTime());
+
+        assertEquals(shortLinkV2Status.ok(), healthCheckResponse.getShortLinkV2().getStatus());
+        assertEquals(shortLinkV2Status.message(), healthCheckResponse.getShortLinkV2().getMessage());
+        assertEquals(shortLinkV2Status.responseTime(), healthCheckResponse.getShortLinkV2().getResponseTime());
     }
 
     @Test
     public void testGetVideoApiV2Status() {
         var uuid = UUID.randomUUID();
-        Mockito.when(healthcheckService.getProvisionStatusV2(uuid)).thenReturn(new ProvisionStatus("PROVISIONED_OK", 1234L));
+        Mockito.when(healthcheckService.getStatusV2(uuid)).thenReturn(new MeetingStatus(new ProvisionStatus("PROVISIONED_OK", 1234L), new SmsStatus("DELIVERED")));
 
         var result = healthcheckController.v1VideoApiV2StatusUuidGet(uuid);
 
         assertEquals(200, result.getStatusCode().value());
-        assertEquals("PROVISIONED_OK", result.getBody().getProvisionStatus());
-        assertEquals(1234L, result.getBody().getTimeToProvision());
-        Mockito.verify(healthcheckService).getProvisionStatusV2(uuid);
+        assertEquals("PROVISIONED_OK", result.getBody().getSchedulingInfo().getProvisionStatus());
+        assertEquals(1234L, result.getBody().getSchedulingInfo().getTimeToProvision());
+        assertEquals("DELIVERED", result.getBody().getSmsInfo().getStatus());
+        Mockito.verify(healthcheckService).getStatusV2(uuid);
+        Mockito.verifyNoMoreInteractions(healthcheckService);
     }
 }

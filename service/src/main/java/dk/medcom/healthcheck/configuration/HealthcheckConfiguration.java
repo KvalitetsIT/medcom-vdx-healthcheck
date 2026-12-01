@@ -47,11 +47,13 @@ public class HealthcheckConfiguration {
     @Bean
     public HealthcheckService healthcheckService(StsClient stsClient, ShortLinkClient shortLinkClient, AuthorizationClient videpApiAuthorizationClient,
                                                  @Qualifier("videoApiClient") VideoApiClient videoApiClient,
-                                                 AuthorizationClient smsAuthorizationClient, SmsClient smsClient,
+                                                 AuthorizationClient smsAuthorizationClient,
+                                                 @Qualifier("smsClient") SmsClient smsClient,
                                                  @Qualifier("keycloakClientCredentialsClient") KeycloakClient keycloakClientCredentialsClient,
                                                  @Qualifier("keycloakUserClient") KeycloakClient keycloakUserClient,
-                                                 @Qualifier("videoApiV2Client") VideoApiClient videoApiV2Client) {
-        return new HealthcheckServiceImpl(stsClient, shortLinkClient, videpApiAuthorizationClient, videoApiClient, new TokenEncoder(), smsAuthorizationClient, smsClient, keycloakClientCredentialsClient, keycloakUserClient, videoApiV2Client);
+                                                 @Qualifier("videoApiV2Client") VideoApiClient videoApiV2Client,
+                                                 @Qualifier("smsV2Client") SmsClient smsV2Client) {
+        return new HealthcheckServiceImpl(stsClient, shortLinkClient, videpApiAuthorizationClient, videoApiClient, new TokenEncoder(), smsAuthorizationClient, smsClient, keycloakClientCredentialsClient, keycloakUserClient, videoApiV2Client, smsV2Client);
     }
 
     @Bean
@@ -78,7 +80,12 @@ public class HealthcheckConfiguration {
 
     @Bean
     public SmsClient smsClient(WebClient.Builder webClientBuilder, @Value("${SMS_ENDPOINT}") String smsApiEndpoint, KeyStore keyStore, @Value("${STS_STORE_PASSWORD}")String keystorePassword) throws UnrecoverableKeyException, NoSuchAlgorithmException, KeyStoreException, KeyManagementException {
-        return new SmsClientImpl(enhanceForMTls(webClientBuilder, keyStore, keystorePassword), smsApiEndpoint);
+        return new SmsClientImpl(enhanceForMTls(webClientBuilder, keyStore, keystorePassword), smsApiEndpoint, "v1", "Holder-of-key");
+    }
+
+    @Bean
+    public SmsClient smsV2Client(WebClient.Builder webClientBuilder, @Value("${SMS_ENDPOINT}") String smsApiEndpoint, KeyStore keyStore, @Value("${STS_STORE_PASSWORD}")String keystorePassword) throws UnrecoverableKeyException, NoSuchAlgorithmException, KeyStoreException, KeyManagementException {
+        return new SmsClientImpl(enhanceForMTls(webClientBuilder, keyStore, keystorePassword), smsApiEndpoint, "v2", "Bearer");
     }
 
     @Bean

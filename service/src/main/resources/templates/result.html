@@ -40,15 +40,17 @@ table {
             let smsStatus = document.getElementById('smsStatus');
             let provisionStatusV2 = document.getElementById('provisionStatusV2');
             let timeToProvisionV2 = document.getElementById('timeToProvisionV2');
+            let smsStatusV2 = document.getElementById('smsStatusV2');
 
             let result = document.getElementById('result');
             let checking = document.getElementById('checking');
 
             let v1Done = () => isProvisionDone(provisionStatus.textContent) && isSmsDone(smsStatus.textContent);
-            let v2Done = () => uuidV2 === null || isProvisionDone(provisionStatusV2.textContent);
+            let v2Done = () => uuidV2 === null || (isProvisionDone(provisionStatusV2.textContent) && isSmsDone(smsStatusV2.textContent));
 
             if(uuidV2 === null) {
                 provisionStatusV2.textContent = 'NO MEETING CREATED';
+                smsStatusV2.textContent = 'NO MEETING CREATED';
             }
 
             for(let fetchCount = 0; fetchCount <= 24 && !(v1Done() && v2Done()); fetchCount++) {
@@ -64,8 +66,9 @@ table {
                 }
                 if(!v2Done()) {
                     updates.push(getProvisionStatusV2().then(data => {
-                        provisionStatusV2.textContent = data.provision_status;
-                        timeToProvisionV2.textContent = data.time_to_provision + " ms";
+                        provisionStatusV2.textContent = data.scheduling_info.provision_status;
+                        timeToProvisionV2.textContent = data.scheduling_info.time_to_provision + " ms";
+                        smsStatusV2.textContent = data.sms_info.status;
                     }));
                 }
                 await Promise.allSettled(updates);
@@ -121,6 +124,12 @@ table {
             <td>SMS status</td>
             <td>-</td>
             <td id="smsStatus"></td>
+            <td></td>
+        </tr>
+        <tr>
+            <td>SMS status (SMS API v2)</td>
+            <td>-</td>
+            <td id="smsStatusV2"></td>
             <td></td>
         </tr>
     </table>

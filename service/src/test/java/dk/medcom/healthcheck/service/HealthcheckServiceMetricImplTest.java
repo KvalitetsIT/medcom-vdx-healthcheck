@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -24,6 +25,7 @@ public class HealthcheckServiceMetricImplTest {
     private Timer keycloakClientCredentialsTimer;
     private Timer keycloakUserTimer;
     private Timer videoApiV2Timer;
+    private Timer shortLinkV2Timer;
 
     @BeforeEach
     public void setup() {
@@ -33,6 +35,8 @@ public class HealthcheckServiceMetricImplTest {
         keycloakClientCredentialsTimer = Mockito.mock(Timer.class);
         keycloakUserTimer = Mockito.mock(Timer.class);
         videoApiV2Timer = Mockito.mock(Timer.class);
+        shortLinkV2Timer = Mockito.mock(Timer.class);
+        Mockito.when(meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_SHORT_LINK_V2)).thenReturn(shortLinkV2Timer);
         Mockito.when(meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_VIDEO_API_V2)).thenReturn(videoApiV2Timer);
         Mockito.when(meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_KEYCLOAK_CLIENT_CREDENTIALS)).thenReturn(keycloakClientCredentialsTimer);
         Mockito.when(meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_KEYCLOAK_USER)).thenReturn(keycloakUserTimer);
@@ -46,7 +50,7 @@ public class HealthcheckServiceMetricImplTest {
         var shortLink = createStatus(30L);
         var accessTokenForVideoApi = createStatus(40L);
         var provisionStatus = new ProvisionStatus("PROVISIONED_OK", 1000);
-        HealthcheckResult healthcheckResult = new HealthcheckResult(sts, videoApi, shortLink, null, accessTokenForVideoApi, UUID.randomUUID(), createStatus(50L), createStatus(60L), createStatus(70L), null);
+        HealthcheckResult healthcheckResult = new HealthcheckResult(sts, videoApi, shortLink, null, accessTokenForVideoApi, UUID.randomUUID(), createStatus(50L), createStatus(60L), createStatus(70L), null, createStatus(80L), Optional.empty());
 
         var stsTimer = Mockito.mock(Timer.class);
         var videoApiTimer = Mockito.mock(Timer.class);
@@ -74,6 +78,7 @@ public class HealthcheckServiceMetricImplTest {
         Mockito.verify(keycloakClientCredentialsTimer, times(1)).record(50L, TimeUnit.MILLISECONDS);
         Mockito.verify(keycloakUserTimer, times(1)).record(60L, TimeUnit.MILLISECONDS);
         Mockito.verify(videoApiV2Timer, times(1)).record(70L, TimeUnit.MILLISECONDS);
+        Mockito.verify(shortLinkV2Timer, times(1)).record(80L, TimeUnit.MILLISECONDS);
     }
 
     @Test
@@ -83,7 +88,7 @@ public class HealthcheckServiceMetricImplTest {
         var shortLink = createStatus(0);
         var accessTokenForVideoApi = createStatus(40L);
         var provisionStatus = new ProvisionStatus("PROVISIONED_OK", 1000);
-        HealthcheckResult healthcheckResult = new HealthcheckResult(sts, videoApi, shortLink, null, accessTokenForVideoApi, UUID.randomUUID(), createStatus(50L), createStatus(60L), createStatus(70L), null);
+        HealthcheckResult healthcheckResult = new HealthcheckResult(sts, videoApi, shortLink, null, accessTokenForVideoApi, UUID.randomUUID(), createStatus(50L), createStatus(60L), createStatus(70L), null, createStatus(80L), Optional.empty());
 
         var stsTimer = Mockito.mock(Timer.class);
         var videoApiTimer = Mockito.mock(Timer.class);
@@ -117,7 +122,7 @@ public class HealthcheckServiceMetricImplTest {
         var shortLink = createStatus(30L);
         var accessTokenForVideoApi = createStatus(40L);
         var provisionStatus = new ProvisionStatus("PROVISIONED_OK", 1000);
-        HealthcheckResult healthcheckResult = new HealthcheckResult(sts, videoApi, shortLink, null, accessTokenForVideoApi, null, createStatus(50L), createStatus(60L), createStatus(70L), null);
+        HealthcheckResult healthcheckResult = new HealthcheckResult(sts, videoApi, shortLink, null, accessTokenForVideoApi, null, createStatus(50L), createStatus(60L), createStatus(70L), null, createStatus(80L), Optional.empty());
 
         var stsTimer = Mockito.mock(Timer.class);
         var videoApiTimer = Mockito.mock(Timer.class);
@@ -150,7 +155,7 @@ public class HealthcheckServiceMetricImplTest {
         service = new HealthcheckServiceMetricImpl(mockedHealthcheckService, registry);
         var ok = createStatus(10L);
         var keycloakUser = new Status(false, "Wrong HTTP status from Keycloak: 401", 60L);
-        var healthcheckResult = new HealthcheckResult(ok, ok, ok, null, ok, null, createStatus(50L), keycloakUser, createStatus(70L), null);
+        var healthcheckResult = new HealthcheckResult(ok, ok, ok, null, ok, null, createStatus(50L), keycloakUser, createStatus(70L), null, ok, Optional.empty());
         Mockito.when(mockedHealthcheckService.checkHealthWithProvisioning()).thenReturn(healthcheckResult);
 
         service.checkHealth();
@@ -171,7 +176,7 @@ public class HealthcheckServiceMetricImplTest {
         var ok = createStatus(10L);
         var meetingUuid = UUID.randomUUID();
         var meetingUuidV2 = UUID.randomUUID();
-        var healthcheckResult = new HealthcheckResult(ok, ok, ok, null, ok, meetingUuid, ok, ok, ok, meetingUuidV2);
+        var healthcheckResult = new HealthcheckResult(ok, ok, ok, null, ok, meetingUuid, ok, ok, ok, meetingUuidV2, ok, Optional.empty());
         Mockito.when(mockedHealthcheckService.checkHealthWithProvisioning()).thenReturn(healthcheckResult);
         Mockito.when(mockedHealthcheckService.getProvisionStatus(meetingUuid)).thenReturn(new ProvisionStatus("PROVISIONED_OK", 1000));
         Mockito.when(mockedHealthcheckService.getProvisionStatusV2(meetingUuidV2)).thenReturn(new ProvisionStatus("PROVISIONED_OK", 2000));
@@ -192,7 +197,7 @@ public class HealthcheckServiceMetricImplTest {
         service = new HealthcheckServiceMetricImpl(mockedHealthcheckService, registry);
         var ok = createStatus(10L);
         var meetingUuidV2 = UUID.randomUUID();
-        var healthcheckResult = new HealthcheckResult(ok, ok, ok, null, ok, null, ok, ok, ok, meetingUuidV2);
+        var healthcheckResult = new HealthcheckResult(ok, ok, ok, null, ok, null, ok, ok, ok, meetingUuidV2, ok, Optional.empty());
         Mockito.when(mockedHealthcheckService.checkHealthWithProvisioning()).thenReturn(healthcheckResult);
         Mockito.when(mockedHealthcheckService.getProvisionStatusV2(meetingUuidV2)).thenReturn(new ProvisionStatus("PROVISIONED_OK", 2000));
 

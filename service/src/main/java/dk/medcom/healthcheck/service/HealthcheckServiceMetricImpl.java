@@ -34,6 +34,7 @@ public class HealthcheckServiceMetricImpl implements HealthcheckServiceMetrics {
         var videoApiTimer = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_VIDEO_API);
         var videoApiV2Timer = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_VIDEO_API_V2);
         var shortLinkTimer = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_SHORT_LINK);
+        var shortLinkV2Timer = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_SHORT_LINK_V2);
         var accessTokenForVideoApi = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_ACCESS_TOKEN_FOR_VIDEO_API);
         var provisionMeetingRoom = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.PROVISION_ROOM);
         var provisionMeetingRoomV2 = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.PROVISION_ROOM_V2);
@@ -50,6 +51,7 @@ public class HealthcheckServiceMetricImpl implements HealthcheckServiceMetrics {
         recordTimeIfPositiveResponse(health.videoAPi(), videoApiTimer, TimerConfiguration.SERVICE_VIDEO_API);
         recordTimeIfPositiveResponse(health.videoApiV2(), videoApiV2Timer, TimerConfiguration.SERVICE_VIDEO_API_V2);
         recordTimeIfPositiveResponse(health.shortLink(), shortLinkTimer, TimerConfiguration.SERVICE_SHORT_LINK);
+        recordTimeIfPositiveResponse(health.shortLinkV2(), shortLinkV2Timer, TimerConfiguration.SERVICE_SHORT_LINK_V2);
         recordTimeIfPositiveResponse(health.accessTokenForVideoApi(), accessTokenForVideoApi, TimerConfiguration.SERVICE_ACCESS_TOKEN_FOR_VIDEO_API);
         recordTimeIfProvisionedOk(provisionCheck.provisionStatus, provisionMeetingRoom, TimerConfiguration.PROVISION_ROOM);
         recordTimeIfProvisionedOk(provisionCheckV2.provisionStatus, provisionMeetingRoomV2, TimerConfiguration.PROVISION_ROOM_V2);

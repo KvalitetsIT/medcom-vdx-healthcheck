@@ -36,6 +36,7 @@ public class HealthcheckServiceImpl implements HealthcheckService {
     private final KeycloakClient keycloakClientCredentialsClient;
     private final KeycloakClient keycloakUserClient;
     private final VideoApiClient videoApiV2Client;
+    private final SmsClient smsV2Client;
 
     public HealthcheckServiceImpl(StsClient stsClient,
                                   ShortLinkClient shortLinkClient,
@@ -46,7 +47,8 @@ public class HealthcheckServiceImpl implements HealthcheckService {
                                   SmsClient smsClient,
                                   KeycloakClient keycloakClientCredentialsClient,
                                   KeycloakClient keycloakUserClient,
-                                  VideoApiClient videoApiV2Client) {
+                                  VideoApiClient videoApiV2Client,
+                                  SmsClient smsV2Client) {
         this.stsClient = stsClient;
         this.shortLinkClient = shortLinkClient;
         this.authorizationClient = videoApiAuthorizationClient;
@@ -57,6 +59,7 @@ public class HealthcheckServiceImpl implements HealthcheckService {
         this.keycloakClientCredentialsClient = keycloakClientCredentialsClient;
         this.keycloakUserClient = keycloakUserClient;
         this.videoApiV2Client = videoApiV2Client;
+        this.smsV2Client = smsV2Client;
     }
 
     @Override
@@ -98,6 +101,16 @@ public class HealthcheckServiceImpl implements HealthcheckService {
         return provisionStatus(videoApiV2Client, keycloakAccessToken, uuid);
     }
 
+    @Override
+    public MeetingStatus getStatusV2(UUID uuid) {
+        var keycloakAccessToken = keycloakClientCredentialsClient.login();
+
+        var provisionStatus = provisionStatus(videoApiV2Client, keycloakAccessToken, uuid);
+        var smsStatus = smsStatus(smsV2Client, keycloakAccessToken, uuid);
+
+        return new MeetingStatus(provisionStatus, smsStatus);
+    }
+
     private ProvisionStatus provisionStatus(Result<SecurityToken> stsToken, UUID uuid) {
         Result<AccessToken> accessToken = getVideoApiAccessToken(stsToken);
         Result<String> token = callIfOk(accessToken, () -> new Result<>(accessToken.responseTime(), accessToken.result().getAccessToken().toString()));
@@ -125,9 +138,15 @@ public class HealthcheckServiceImpl implements HealthcheckService {
     }
 
     private SmsStatus smsStatus(Result<SecurityToken> stsToken, UUID uuid) {
+        Result<AccessToken> accessToken = getSmsApiAccessToken(stsToken);
+        Result<String> token = callIfOk(accessToken, () -> new Result<>(accessToken.responseTime(), accessToken.result().getAccessToken().toString()));
+
+        return smsStatus(smsClient, token, uuid);
+    }
+
+    private SmsStatus smsStatus(SmsClient client, Result<String> accessToken, UUID uuid) {
         try {
-            Result<AccessToken> accessToken = getSmsApiAccessToken(stsToken);
-            var smsStatus = callIfOk(accessToken, () -> smsClient.getStatus(accessToken.result().getAccessToken().toString(), uuid));
+            var smsStatus = callIfOk(accessToken, () -> client.getStatus(accessToken.result(), uuid));
 
             if(smsStatus.ok()) {
                 if(smsStatus.result().size() != 1) {
@@ -190,13 +209,7 @@ public class HealthcheckServiceImpl implements HealthcheckService {
 
         Result<SmsResponse> smsResponse = null;
         if(phone != null) {
-            smsResponse = callIfOk(createMeetingResponse, () -> {
-                var smsRequest = new SmsRequest();
-                smsRequest.setMessage("Test message from health check service");
-                smsRequest.setTo(phone);
-
-                return smsClient.sendSms(accessToken.result().getAccessToken().toString(), createMeetingResponse.result().getUuid(), smsRequest);
-            });
+            smsResponse = callIfOk(createMeetingResponse, () -> smsClient.sendSms(accessToken.result().getAccessToken().toString(), createMeetingResponse.result().getUuid(), smsRequest(phone, "")));
         }
 
         if(closeMeeting) {
@@ -216,6 +229,14 @@ public class HealthcheckServiceImpl implements HealthcheckService {
             meetingUuidV2 = createMeetingV2Response.result().getUuid();
         }
 
+        logger.info("Call short link service for meeting created in VideoAPI v2.");
+        var shortLinkV2Response = callIfOk(createMeetingV2Response, () -> shortLinkClient.getShortLink(createMeetingV2Response.result().getShortLink()));
+
+        Result<SmsResponse> smsV2Response = null;
+        if(phone != null) {
+            smsV2Response = callIfOk(createMeetingV2Response, () -> smsV2Client.sendSms(keycloakClientCredentials.result(), createMeetingV2Response.result().getUuid(), smsRequest(phone, " (v2)")));
+        }
+
         if(closeMeeting) {
             callIfOk(createMeetingV2Response, () -> videoApiV2Client.closeMeeting(keycloakClientCredentials.result(), createMeetingV2Response.result().getUuid()));
         }
@@ -229,7 +250,16 @@ public class HealthcheckServiceImpl implements HealthcheckService {
                 createStatus(keycloakClientCredentials),
                 createStatus(keycloakUserClient.login()),
                 createStatus(createMeetingV2Response),
-                meetingUuidV2);
+                meetingUuidV2,
+                createStatus(shortLinkV2Response),
+                smsV2Response == null ? Optional.empty() : Optional.of(createStatus(smsV2Response)));
+    }
+
+    private SmsRequest smsRequest(String phone, String suffix) {
+        var smsRequest = new SmsRequest();
+        smsRequest.setMessage("Test message from health check service" + suffix);
+        smsRequest.setTo(phone);
+        return smsRequest;
     }
 
     private CreateMeeting createMeeting() {

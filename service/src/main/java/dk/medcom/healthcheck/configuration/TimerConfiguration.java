@@ -14,6 +14,7 @@ public class TimerConfiguration {
     public static final String SERVICE_VIDEO_API = "videoAPi";
     public static final String SERVICE_VIDEO_API_V2 = "videoApiV2";
     public static final String SERVICE_SHORT_LINK = "shortLink";
+    public static final String SERVICE_SHORT_LINK_V2 = "shortLinkV2";
     public static final String SERVICE_ACCESS_TOKEN_FOR_VIDEO_API = "accessTokenForVideoApi";
     public static final String PROVISION_ROOM = "provisionRoom";
     public static final String PROVISION_ROOM_V2 = "provisionRoomV2";
@@ -38,6 +39,11 @@ public class TimerConfiguration {
     @Bean
     public MeterBinder shortLinkTimer() {
         return createTimer(SERVICE_SHORT_LINK);
+    }
+
+    @Bean
+    public MeterBinder shortLinkV2Timer() {
+        return createTimer(SERVICE_SHORT_LINK_V2);
     }
 
     @Bean
