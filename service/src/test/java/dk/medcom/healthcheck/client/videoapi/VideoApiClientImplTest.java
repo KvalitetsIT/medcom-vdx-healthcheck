@@ -25,11 +25,11 @@ public class VideoApiClientImplTest {
 
     @Test
     public void testV1PathAndAuthorization() {
-        var client = new VideoApiClientImpl(webClientBuilder(200), ENDPOINT, "", "Holder-of-key");
+        var client = new VideoApiClientImpl(webClientBuilder(200), ENDPOINT);
 
-        assertTrue(client.createMeeting("token", new CreateMeeting()).ok());
-        assertTrue(client.closeMeeting("token", MEETING_UUID).ok());
-        assertTrue(client.readSchedulingInfo("token", MEETING_UUID).ok());
+        assertTrue(client.createMeetingV1("token", new CreateMeeting()).ok());
+        assertTrue(client.closeMeetingV1("token", MEETING_UUID).ok());
+        assertTrue(client.readSchedulingInfoV1("token", MEETING_UUID).ok());
 
         assertRequest(requests.get(0), HttpMethod.POST, ENDPOINT + "/meetings/", "Holder-of-key token");
         assertRequest(requests.get(1), HttpMethod.PATCH, ENDPOINT + "/meetings/" + MEETING_UUID, "Holder-of-key token");
@@ -38,13 +38,13 @@ public class VideoApiClientImplTest {
 
     @Test
     public void testV2PathAndAuthorization() {
-        var client = new VideoApiClientImpl(webClientBuilder(200), ENDPOINT, "/v2", "Bearer");
+        var client = new VideoApiClientImpl(webClientBuilder(200), ENDPOINT);
 
-        var meeting = client.createMeeting("jwt", new CreateMeeting());
+        var meeting = client.createMeetingV2("jwt", new CreateMeeting());
         assertTrue(meeting.ok());
         assertEquals(MEETING_UUID, meeting.result().getUuid());
-        assertTrue(client.closeMeeting("jwt", MEETING_UUID).ok());
-        assertTrue(client.readSchedulingInfo("jwt", MEETING_UUID).ok());
+        assertTrue(client.closeMeetingV2("jwt", MEETING_UUID).ok());
+        assertTrue(client.readSchedulingInfoV2("jwt", MEETING_UUID).ok());
 
         assertRequest(requests.get(0), HttpMethod.POST, ENDPOINT + "/v2/meetings/", "Bearer jwt");
         assertRequest(requests.get(1), HttpMethod.PATCH, ENDPOINT + "/v2/meetings/" + MEETING_UUID, "Bearer jwt");
@@ -53,9 +53,9 @@ public class VideoApiClientImplTest {
 
     @Test
     public void testV2Unauthorized() {
-        var client = new VideoApiClientImpl(webClientBuilder(401), ENDPOINT, "/v2", "Bearer");
+        var client = new VideoApiClientImpl(webClientBuilder(401), ENDPOINT);
 
-        var result = client.createMeeting("jwt", new CreateMeeting());
+        var result = client.createMeetingV2("jwt", new CreateMeeting());
 
         assertFalse(result.ok());
         assertTrue(result.message().contains("401"), result.message());

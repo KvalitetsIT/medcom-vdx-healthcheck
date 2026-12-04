@@ -46,14 +46,13 @@ public class HealthcheckConfiguration {
 
     @Bean
     public HealthcheckService healthcheckService(StsClient stsClient, ShortLinkClient shortLinkClient, AuthorizationClient videpApiAuthorizationClient,
-                                                 @Qualifier("videoApiClient") VideoApiClient videoApiClient,
+                                                 VideoApiClient videoApiClient,
                                                  AuthorizationClient smsAuthorizationClient,
                                                  @Qualifier("smsClient") SmsClient smsClient,
                                                  @Qualifier("keycloakClientCredentialsClient") KeycloakClient keycloakClientCredentialsClient,
                                                  @Qualifier("keycloakUserClient") KeycloakClient keycloakUserClient,
-                                                 @Qualifier("videoApiV2Client") VideoApiClient videoApiV2Client,
                                                  @Qualifier("smsV2Client") SmsClient smsV2Client) {
-        return new HealthcheckServiceImpl(stsClient, shortLinkClient, videpApiAuthorizationClient, videoApiClient, new TokenEncoder(), smsAuthorizationClient, smsClient, keycloakClientCredentialsClient, keycloakUserClient, videoApiV2Client, smsV2Client);
+        return new HealthcheckServiceImpl(stsClient, shortLinkClient, videpApiAuthorizationClient, videoApiClient, new TokenEncoder(), smsAuthorizationClient, smsClient, keycloakClientCredentialsClient, keycloakUserClient, smsV2Client);
     }
 
     @Bean
@@ -95,12 +94,7 @@ public class HealthcheckConfiguration {
 
     @Bean
     public VideoApiClient videoApiClient(WebClient.Builder webClientBuilder, @Value("${VIDEOAPI_ENDPOINT}") String videoApiEndpoint, KeyStore keyStore, @Value("${STS_STORE_PASSWORD}")String keystorePassword) throws UnrecoverableKeyException, NoSuchAlgorithmException, KeyStoreException, KeyManagementException {
-        return new VideoApiClientImpl(enhanceForMTls(webClientBuilder, keyStore, keystorePassword), videoApiEndpoint, "", "Holder-of-key");
-    }
-
-    @Bean
-    public VideoApiClient videoApiV2Client(WebClient.Builder webClientBuilder, @Value("${VIDEOAPI_ENDPOINT}") String videoApiEndpoint, KeyStore keyStore, @Value("${STS_STORE_PASSWORD}")String keystorePassword) throws UnrecoverableKeyException, NoSuchAlgorithmException, KeyStoreException, KeyManagementException {
-        return new VideoApiClientImpl(enhanceForMTls(webClientBuilder, keyStore, keystorePassword), videoApiEndpoint, "/v2", "Bearer");
+        return new VideoApiClientImpl(enhanceForMTls(webClientBuilder, keyStore, keystorePassword), videoApiEndpoint);
     }
 
     private WebClient.Builder enhanceForMTls(WebClient.Builder webClientBuilder, KeyStore keyStore, String password) throws NoSuchAlgorithmException, KeyManagementException, UnrecoverableKeyException, KeyStoreException {
