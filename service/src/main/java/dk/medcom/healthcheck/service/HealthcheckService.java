@@ -16,4 +16,8 @@ public interface HealthcheckService {
     MeetingStatus getStatus(UUID uuid);
 
     ProvisionStatus getProvisionStatus(UUID uuid);
+
+    ProvisionStatus getProvisionStatusV2(UUID uuid);
+
+    MeetingStatus getStatusV2(UUID uuid);
 }

@@ -9,8 +9,10 @@ import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 public class HealthcheckServiceMetricImpl implements HealthcheckServiceMetrics {
     private static final Logger logger = LoggerFactory.getLogger(HealthcheckServiceMetricImpl.class);
@@ -30,42 +32,64 @@ public class HealthcheckServiceMetricImpl implements HealthcheckServiceMetrics {
 
         var stsTimer = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_STS);
         var videoApiTimer = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_VIDEO_API);
+        var videoApiV2Timer = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_VIDEO_API_V2);
         var shortLinkTimer = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_SHORT_LINK);
+        var shortLinkV2Timer = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_SHORT_LINK_V2);
         var accessTokenForVideoApi = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_ACCESS_TOKEN_FOR_VIDEO_API);
         var provisionMeetingRoom = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.PROVISION_ROOM);
+        var provisionMeetingRoomV2 = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.PROVISION_ROOM_V2);
         var keycloakClientCredentialsTimer = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_KEYCLOAK_CLIENT_CREDENTIALS);
         var keycloakUserTimer = meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.SERVICE_KEYCLOAK_USER);
 
         var health = healthcheckService.checkHealthWithProvisioning();
 
-        var provisionStatus = checkProvisionStatus(health.meetingUuid());
+        var provisionCheck = new ProvisionCheck(health.meetingUuid(), healthcheckService::getProvisionStatus);
+        var provisionCheckV2 = new ProvisionCheck(health.meetingUuidV2(), healthcheckService::getProvisionStatusV2);
+        checkProvisionStatus(List.of(provisionCheck, provisionCheckV2));
 
         recordTimeIfPositiveResponse(health.sts(), stsTimer, TimerConfiguration.SERVICE_STS);
         recordTimeIfPositiveResponse(health.videoAPi(), videoApiTimer, TimerConfiguration.SERVICE_VIDEO_API);
+        recordTimeIfPositiveResponse(health.videoApiV2(), videoApiV2Timer, TimerConfiguration.SERVICE_VIDEO_API_V2);
         recordTimeIfPositiveResponse(health.shortLink(), shortLinkTimer, TimerConfiguration.SERVICE_SHORT_LINK);
+        recordTimeIfPositiveResponse(health.shortLinkV2(), shortLinkV2Timer, TimerConfiguration.SERVICE_SHORT_LINK_V2);
         recordTimeIfPositiveResponse(health.accessTokenForVideoApi(), accessTokenForVideoApi, TimerConfiguration.SERVICE_ACCESS_TOKEN_FOR_VIDEO_API);
-        recordTimeIfProvisionedOk(provisionStatus, provisionMeetingRoom, TimerConfiguration.PROVISION_ROOM);
+        recordTimeIfProvisionedOk(provisionCheck.provisionStatus, provisionMeetingRoom, TimerConfiguration.PROVISION_ROOM);
+        recordTimeIfProvisionedOk(provisionCheckV2.provisionStatus, provisionMeetingRoomV2, TimerConfiguration.PROVISION_ROOM_V2);
         recordTimeIfPositiveResponse(health.keycloakClientCredentials(), keycloakClientCredentialsTimer, TimerConfiguration.SERVICE_KEYCLOAK_CLIENT_CREDENTIALS);
         recordTimeIfPositiveResponse(health.keycloakUser(), keycloakUserTimer, TimerConfiguration.SERVICE_KEYCLOAK_USER);
 
         return health;
     }
 
-    private ProvisionStatus checkProvisionStatus(UUID meetingUuid) {
-        if (meetingUuid == null) {
-            logger.debug("Meeting uuid not found. Skipping provision status check.");
-            return null;
+
+    private static class ProvisionCheck {
+        private final UUID meetingUuid;
+        private final Function<UUID, ProvisionStatus> getProvisionStatus;
+        private ProvisionStatus provisionStatus;
+
+        ProvisionCheck(UUID meetingUuid, Function<UUID, ProvisionStatus> getProvisionStatus) {
+            this.meetingUuid = meetingUuid;
+            this.getProvisionStatus = getProvisionStatus;
         }
 
+        boolean done() {
+            return meetingUuid == null || (provisionStatus != null && provisionStatus.status().equals("PROVISIONED_OK"));
+        }
+    }
+
+    private void checkProvisionStatus(List<ProvisionCheck> provisionChecks) {
         logger.debug("Checking provision status.");
         int runTime = 0;
-        ProvisionStatus provisionStatus = null;
 
         while (runTime < maxProvisionCheckTime) {
-            provisionStatus = healthcheckService.getProvisionStatus(meetingUuid);
+            for(var provisionCheck : provisionChecks) {
+                if(!provisionCheck.done()) {
+                    provisionCheck.provisionStatus = provisionCheck.getProvisionStatus.apply(provisionCheck.meetingUuid);
+                }
+            }
 
-            if (provisionStatus.status().equals("PROVISIONED_OK")) {
-                logger.debug("Provision status OK. Breaking loop.");
+            if (provisionChecks.stream().allMatch(ProvisionCheck::done)) {
+                logger.debug("Provision status OK or no meeting to check. Breaking loop.");
                 break;
             }
 
@@ -74,13 +98,12 @@ public class HealthcheckServiceMetricImpl implements HealthcheckServiceMetrics {
                 runTime += 5;
                 Thread.sleep(5000);
             } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
                 break;
             }
         }
 
         logger.debug("Done checking for provision status.");
-
-        return provisionStatus;
     }
 
     private void recordTimeIfProvisionedOk(ProvisionStatus provisionStatus, Timer timer, String timerName) {
