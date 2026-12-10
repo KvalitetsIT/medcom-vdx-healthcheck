@@ -1,6 +1,7 @@
 package dk.medcom.healthcheck.service;
 
 import dk.medcom.healthcheck.configuration.TimerConfiguration;
+import org.openapitools.model.ApiVersion;
 import dk.medcom.healthcheck.service.model.HealthcheckResult;
 import dk.medcom.healthcheck.service.model.ProvisionStatus;
 import dk.medcom.healthcheck.service.model.Status;
@@ -65,11 +66,11 @@ public class HealthcheckServiceMetricImplTest {
         Mockito.when(meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.PROVISION_ROOM)).thenReturn(provisionRoomTimer);
 
         Mockito.when(mockedHealthcheckService.checkHealthWithProvisioning()).thenReturn(healthcheckResult);
-        Mockito.when(mockedHealthcheckService.getProvisionStatus(healthcheckResult.meetingUuid())).thenReturn(provisionStatus);
+        Mockito.when(mockedHealthcheckService.getProvisionStatus(healthcheckResult.meetingUuid(), ApiVersion.V1)).thenReturn(provisionStatus);
         service.checkHealth();
 
         Mockito.verify(mockedHealthcheckService, times(1)).checkHealthWithProvisioning();
-        Mockito.verify(mockedHealthcheckService, times(1)).getProvisionStatus(healthcheckResult.meetingUuid());
+        Mockito.verify(mockedHealthcheckService, times(1)).getProvisionStatus(healthcheckResult.meetingUuid(), ApiVersion.V1);
         Mockito.verify(stsTimer, times(1)).record(sts.responseTime(), TimeUnit.MILLISECONDS);
         Mockito.verify(videoApiTimer, times(1)).record(videoApi.responseTime(), TimeUnit.MILLISECONDS);
         Mockito.verify(shortLinkTimer, times(1)).record(shortLink.responseTime(), TimeUnit.MILLISECONDS);
@@ -103,11 +104,11 @@ public class HealthcheckServiceMetricImplTest {
         Mockito.when(meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.PROVISION_ROOM)).thenReturn(provisionRoomTimer);
 
         Mockito.when(mockedHealthcheckService.checkHealthWithProvisioning()).thenReturn(healthcheckResult);
-        Mockito.when(mockedHealthcheckService.getProvisionStatus(healthcheckResult.meetingUuid())).thenReturn(provisionStatus);
+        Mockito.when(mockedHealthcheckService.getProvisionStatus(healthcheckResult.meetingUuid(), ApiVersion.V1)).thenReturn(provisionStatus);
         service.checkHealth();
 
         Mockito.verify(mockedHealthcheckService, times(1)).checkHealthWithProvisioning();
-        Mockito.verify(mockedHealthcheckService, times(1)).getProvisionStatus(healthcheckResult.meetingUuid());
+        Mockito.verify(mockedHealthcheckService, times(1)).getProvisionStatus(healthcheckResult.meetingUuid(), ApiVersion.V1);
         Mockito.verify(stsTimer, times(1)).record(sts.responseTime(), TimeUnit.MILLISECONDS);
         Mockito.verify(videoApiTimer, times(1)).record(videoApi.responseTime(), TimeUnit.MILLISECONDS);
         Mockito.verifyNoInteractions(shortLinkTimer);
@@ -137,7 +138,7 @@ public class HealthcheckServiceMetricImplTest {
         Mockito.when(meterRegistry.timer(TimerConfiguration.TIMER_NAME, "service", TimerConfiguration.PROVISION_ROOM)).thenReturn(provisionRoomTimer);
 
         Mockito.when(mockedHealthcheckService.checkHealthWithProvisioning()).thenReturn(healthcheckResult);
-        Mockito.when(mockedHealthcheckService.getProvisionStatus(healthcheckResult.meetingUuid())).thenReturn(provisionStatus);
+        Mockito.when(mockedHealthcheckService.getProvisionStatus(healthcheckResult.meetingUuid(), ApiVersion.V1)).thenReturn(provisionStatus);
         service.checkHealth();
 
         Mockito.verify(mockedHealthcheckService, times(1)).checkHealthWithProvisioning();
@@ -178,13 +179,13 @@ public class HealthcheckServiceMetricImplTest {
         var meetingUuidV2 = UUID.randomUUID();
         var healthcheckResult = new HealthcheckResult(ok, ok, ok, null, ok, meetingUuid, ok, ok, ok, meetingUuidV2, ok, Optional.empty());
         Mockito.when(mockedHealthcheckService.checkHealthWithProvisioning()).thenReturn(healthcheckResult);
-        Mockito.when(mockedHealthcheckService.getProvisionStatus(meetingUuid)).thenReturn(new ProvisionStatus("PROVISIONED_OK", 1000));
-        Mockito.when(mockedHealthcheckService.getProvisionStatusV2(meetingUuidV2)).thenReturn(new ProvisionStatus("PROVISIONED_OK", 2000));
+        Mockito.when(mockedHealthcheckService.getProvisionStatus(meetingUuid, ApiVersion.V1)).thenReturn(new ProvisionStatus("PROVISIONED_OK", 1000));
+        Mockito.when(mockedHealthcheckService.getProvisionStatus(meetingUuidV2, ApiVersion.V2)).thenReturn(new ProvisionStatus("PROVISIONED_OK", 2000));
 
         service.checkHealth();
 
-        Mockito.verify(mockedHealthcheckService, times(1)).getProvisionStatus(meetingUuid);
-        Mockito.verify(mockedHealthcheckService, times(1)).getProvisionStatusV2(meetingUuidV2);
+        Mockito.verify(mockedHealthcheckService, times(1)).getProvisionStatus(meetingUuid, ApiVersion.V1);
+        Mockito.verify(mockedHealthcheckService, times(1)).getProvisionStatus(meetingUuidV2, ApiVersion.V2);
         var provisionTimer = registry.get(TimerConfiguration.TIMER_NAME).tag("service", TimerConfiguration.PROVISION_ROOM).timer();
         var provisionTimerV2 = registry.get(TimerConfiguration.TIMER_NAME).tag("service", TimerConfiguration.PROVISION_ROOM_V2).timer();
         assertEquals(1000d, provisionTimer.totalTime(TimeUnit.MILLISECONDS));
@@ -199,12 +200,12 @@ public class HealthcheckServiceMetricImplTest {
         var meetingUuidV2 = UUID.randomUUID();
         var healthcheckResult = new HealthcheckResult(ok, ok, ok, null, ok, null, ok, ok, ok, meetingUuidV2, ok, Optional.empty());
         Mockito.when(mockedHealthcheckService.checkHealthWithProvisioning()).thenReturn(healthcheckResult);
-        Mockito.when(mockedHealthcheckService.getProvisionStatusV2(meetingUuidV2)).thenReturn(new ProvisionStatus("PROVISIONED_OK", 2000));
+        Mockito.when(mockedHealthcheckService.getProvisionStatus(meetingUuidV2, ApiVersion.V2)).thenReturn(new ProvisionStatus("PROVISIONED_OK", 2000));
 
         service.checkHealth();
 
-        Mockito.verify(mockedHealthcheckService, times(0)).getProvisionStatus(Mockito.any());
-        Mockito.verify(mockedHealthcheckService, times(1)).getProvisionStatusV2(meetingUuidV2);
+        Mockito.verify(mockedHealthcheckService, times(0)).getProvisionStatus(Mockito.any(), Mockito.eq(ApiVersion.V1));
+        Mockito.verify(mockedHealthcheckService, times(1)).getProvisionStatus(meetingUuidV2, ApiVersion.V2);
         var provisionTimerV2 = registry.get(TimerConfiguration.TIMER_NAME).tag("service", TimerConfiguration.PROVISION_ROOM_V2).timer();
         assertEquals(2000d, provisionTimerV2.totalTime(TimeUnit.MILLISECONDS));
         assertEquals(0, registry.find(TimerConfiguration.TIMER_NAME).tag("service", TimerConfiguration.PROVISION_ROOM).timer().count());

@@ -28,7 +28,7 @@ public class HealthcheckIT extends AbstractIntegrationTest {
     @Test
     public void testCallService() throws ApiException {
 
-        var result = healthcheckApi.v1StatusUuidGet(UUID.randomUUID());
+        var result = healthcheckApi.v1StatusUuidGet(UUID.randomUUID(), null);
 
         assertNotNull(result);
     }

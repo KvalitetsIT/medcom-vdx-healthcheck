@@ -15,6 +15,7 @@ import dk.medcom.healthcheck.client.videoapi.VideoApiClient;
 import dk.medcom.healthcheck.client.videoapi.model.CreateMeeting;
 import dk.medcom.healthcheck.client.videoapi.model.Meeting;
 import dk.medcom.healthcheck.client.videoapi.model.SchedulingInfo;
+import org.openapitools.model.ApiVersion;
 import dk.medcom.healthcheck.service.model.Status;
 import org.apache.cxf.ws.security.tokenstore.SecurityToken;
 import org.junit.jupiter.api.BeforeEach;
@@ -283,7 +284,7 @@ public class HealthcheckServiceImplTest {
         smsStatus.setStatus("DELIVERED");
         Mockito.when(smsV2Client.getStatus(KEYCLOAK_ACCESS_TOKEN, meetingV2.getUuid())).thenReturn(new Result<>(10L, Collections.singletonList(smsStatus)));
 
-        var result = healthcheckService.getStatusV2(meetingV2.getUuid());
+        var result = healthcheckService.getStatus(meetingV2.getUuid(), ApiVersion.V2);
 
         assertEquals("AWAITS_PROVISION", result.provisionStatus().status());
         assertEquals(0, result.provisionStatus().timeToProvision());
@@ -303,7 +304,7 @@ public class HealthcheckServiceImplTest {
         Mockito.when(videoApiV2Client.readSchedulingInfo(KEYCLOAK_ACCESS_TOKEN, meetingV2.getUuid())).thenReturn(new Result<>(30L, schedulingInfo));
         Mockito.when(smsV2Client.getStatus(KEYCLOAK_ACCESS_TOKEN, meetingV2.getUuid())).thenThrow(WebClientResponseException.NotFound.class);
 
-        var result = healthcheckService.getStatusV2(meetingV2.getUuid());
+        var result = healthcheckService.getStatus(meetingV2.getUuid(), ApiVersion.V2);
 
         assertEquals("PROVISIONED_OK", result.provisionStatus().status());
         assertEquals(600000, result.provisionStatus().timeToProvision());
@@ -317,7 +318,7 @@ public class HealthcheckServiceImplTest {
         Mockito.when(videoApiV2Client.readSchedulingInfo(KEYCLOAK_ACCESS_TOKEN, meetingV2.getUuid())).thenReturn(new Result<>(30L, schedulingInfo));
         Mockito.when(smsV2Client.getStatus(KEYCLOAK_ACCESS_TOKEN, meetingV2.getUuid())).thenReturn(new Result<>(false, "error", 10L, null));
 
-        var result = healthcheckService.getStatusV2(meetingV2.getUuid());
+        var result = healthcheckService.getStatus(meetingV2.getUuid(), ApiVersion.V2);
 
         assertEquals("AWAITS_PROVISION", result.provisionStatus().status());
         assertEquals("ERROR GETTING STATUS", result.smsStatus().status());
@@ -327,7 +328,7 @@ public class HealthcheckServiceImplTest {
     public void testGetStatusV2KeycloakLoginFails() {
         Mockito.when(keycloakClientCredentialsClient.login()).thenReturn(new Result<>(false, "Wrong HTTP status from Keycloak: 401", 15L, null));
 
-        var result = healthcheckService.getStatusV2(meetingV2.getUuid());
+        var result = healthcheckService.getStatus(meetingV2.getUuid(), ApiVersion.V2);
 
         assertEquals("ERROR GETTING STATUS", result.provisionStatus().status());
         assertEquals("ERROR GETTING STATUS", result.smsStatus().status());
@@ -340,7 +341,7 @@ public class HealthcheckServiceImplTest {
         var schedulingInfo = new SchedulingInfo("PROVISIONED_OK", now.minusMinutes(10), now);
         Mockito.when(videoApiV2Client.readSchedulingInfo(KEYCLOAK_ACCESS_TOKEN, meetingV2.getUuid())).thenReturn(new Result<>(30L, schedulingInfo));
 
-        var result = healthcheckService.getProvisionStatusV2(meetingV2.getUuid());
+        var result = healthcheckService.getProvisionStatus(meetingV2.getUuid(), ApiVersion.V2);
 
         assertEquals("PROVISIONED_OK", result.status());
         assertEquals(600000, result.timeToProvision());
@@ -356,7 +357,7 @@ public class HealthcheckServiceImplTest {
         var schedulingInfo = new SchedulingInfo("AWAITS_PROVISION", OffsetDateTime.now(), null);
         Mockito.when(videoApiV2Client.readSchedulingInfo(KEYCLOAK_ACCESS_TOKEN, meetingV2.getUuid())).thenReturn(new Result<>(30L, schedulingInfo));
 
-        var result = healthcheckService.getProvisionStatusV2(meetingV2.getUuid());
+        var result = healthcheckService.getProvisionStatus(meetingV2.getUuid(), ApiVersion.V2);
 
         assertEquals("AWAITS_PROVISION", result.status());
         assertEquals(0, result.timeToProvision());
@@ -367,7 +368,7 @@ public class HealthcheckServiceImplTest {
     public void testGetProvisionStatusV2KeycloakLoginFails() {
         Mockito.when(keycloakClientCredentialsClient.login()).thenReturn(new Result<>(false, "Wrong HTTP status from Keycloak: 401", 15L, null));
 
-        var result = healthcheckService.getProvisionStatusV2(meetingV2.getUuid());
+        var result = healthcheckService.getProvisionStatus(meetingV2.getUuid(), ApiVersion.V2);
 
         assertEquals("ERROR GETTING STATUS", result.status());
         Mockito.verifyNoInteractions(videoApiV2Client);
@@ -414,7 +415,7 @@ public class HealthcheckServiceImplTest {
         var videoApiResponse = new Result<>(30L, schedulingInfo);
         Mockito.when(videoApiClient.readSchedulingInfo(Mockito.eq(accessToken.getAccessToken().toString()), Mockito.any())).thenReturn(videoApiResponse);
 
-        var result = healthcheckService.getProvisionStatus(input);
+        var result = healthcheckService.getProvisionStatus(input, ApiVersion.V1);
         assertNotNull(result);
         assertEquals(expectedStatus, result.status());
         assertEquals(0, result.timeToProvision());
@@ -457,7 +458,7 @@ public class HealthcheckServiceImplTest {
         var r = new Result<>(10L, Collections.singletonList(smsStatus));
         Mockito.when(smsClient.getStatus(Mockito.eq(smsAccessToken.getAccessToken().toString()), Mockito.any())).thenReturn(r);
 
-        var result = healthcheckService.getStatus(input);
+        var result = healthcheckService.getStatus(input, ApiVersion.V1);
         assertNotNull(result);
         assertEquals(expectedStatus, result.provisionStatus().status());
         assertEquals(0, result.provisionStatus().timeToProvision());
@@ -494,7 +495,7 @@ public class HealthcheckServiceImplTest {
         var schedulingInfoResponse = new Result<>(30L, schedulingInfo);
         Mockito.when(videoApiClient.readSchedulingInfo(Mockito.eq(accessToken.getAccessToken().toString()), Mockito.any())).thenReturn(schedulingInfoResponse);
 
-        var result = healthcheckService.getProvisionStatus(input);
+        var result = healthcheckService.getProvisionStatus(input, ApiVersion.V1);
         assertNotNull(result);
         assertEquals(expectedStatus, result.status());
         assertEquals(600000, result.timeToProvision());
@@ -528,7 +529,7 @@ public class HealthcheckServiceImplTest {
         var videoApiResponse = new Result<>(false, "some_message", 30L, schedulingInfo);
         Mockito.when(videoApiClient.readSchedulingInfo(Mockito.eq(accessToken.getAccessToken().toString()), Mockito.any())).thenReturn(videoApiResponse);
 
-        var result = healthcheckService.getProvisionStatus(input);
+        var result = healthcheckService.getProvisionStatus(input, ApiVersion.V1);
         assertNotNull(result);
         assertEquals("ERROR GETTING STATUS", result.status());
         assertEquals(0, result.timeToProvision());
@@ -571,7 +572,7 @@ public class HealthcheckServiceImplTest {
         var r = new Result<>(false, "error", 10L, Collections.singletonList(smsStatus));
         Mockito.when(smsClient.getStatus(Mockito.eq(smsAccessToken.getAccessToken().toString()), Mockito.any())).thenReturn(r);
 
-        var result = healthcheckService.getStatus(input);
+        var result = healthcheckService.getStatus(input, ApiVersion.V1);
         assertNotNull(result);
         assertEquals("ERROR GETTING STATUS", result.provisionStatus().status());
         assertEquals(0, result.provisionStatus().timeToProvision());
@@ -614,7 +615,7 @@ public class HealthcheckServiceImplTest {
 
         Mockito.when(smsClient.getStatus(Mockito.eq(smsAccessToken.getAccessToken().toString()), Mockito.any())).thenThrow(WebClientResponseException.NotFound.class);
 
-        var result = healthcheckService.getStatus(input);
+        var result = healthcheckService.getStatus(input, ApiVersion.V1);
         assertNotNull(result);
         assertEquals("ERROR GETTING STATUS", result.provisionStatus().status());
         assertEquals(0, result.provisionStatus().timeToProvision());

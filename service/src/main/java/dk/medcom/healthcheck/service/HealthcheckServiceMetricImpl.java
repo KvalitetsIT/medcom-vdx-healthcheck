@@ -1,6 +1,7 @@
 package dk.medcom.healthcheck.service;
 
 import dk.medcom.healthcheck.configuration.TimerConfiguration;
+import org.openapitools.model.ApiVersion;
 import dk.medcom.healthcheck.service.model.HealthcheckResult;
 import dk.medcom.healthcheck.service.model.ProvisionStatus;
 import dk.medcom.healthcheck.service.model.Status;
@@ -43,8 +44,8 @@ public class HealthcheckServiceMetricImpl implements HealthcheckServiceMetrics {
 
         var health = healthcheckService.checkHealthWithProvisioning();
 
-        var provisionCheck = new ProvisionCheck(health.meetingUuid(), healthcheckService::getProvisionStatus);
-        var provisionCheckV2 = new ProvisionCheck(health.meetingUuidV2(), healthcheckService::getProvisionStatusV2);
+        var provisionCheck = new ProvisionCheck(health.meetingUuid(), uuid -> healthcheckService.getProvisionStatus(uuid, ApiVersion.V1));
+        var provisionCheckV2 = new ProvisionCheck(health.meetingUuidV2(), uuid -> healthcheckService.getProvisionStatus(uuid, ApiVersion.V2));
         checkProvisionStatus(List.of(provisionCheck, provisionCheckV2));
 
         recordTimeIfPositiveResponse(health.sts(), stsTimer, TimerConfiguration.SERVICE_STS);

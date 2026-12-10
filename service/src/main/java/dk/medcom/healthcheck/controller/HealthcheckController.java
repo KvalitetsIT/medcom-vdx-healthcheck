@@ -45,10 +45,10 @@ public class HealthcheckController implements HealthcheckApi {
     }
 
     @Override
-    public ResponseEntity<MeetingStatus> v1StatusUuidGet(UUID uuid) {
-        logger.debug("Getting provision status for {}.", uuid);
+    public ResponseEntity<MeetingStatus> v1StatusUuidGet(UUID uuid, ApiVersion apiVersion) {
+        logger.debug("Getting provision status and SMS status for {} using API version {}.", uuid, apiVersion);
 
-        return ResponseEntity.ok(toMeetingStatus(healthcheckService.getStatus(uuid)));
+        return ResponseEntity.ok(toMeetingStatus(healthcheckService.getStatus(uuid, apiVersion)));
     }
 
     private MeetingStatus toMeetingStatus(dk.medcom.healthcheck.service.model.MeetingStatus result) {
@@ -58,13 +58,6 @@ public class HealthcheckController implements HealthcheckApi {
         return new MeetingStatus()
                 .schedulingInfo(new SchedulingInfo(provisionStatus.status(), provisionStatus.timeToProvision()))
                 .smsInfo(new SmsInfo(smsStatus.status()));
-    }
-
-    @Override
-    public ResponseEntity<MeetingStatus> v1VideoApiV2StatusUuidGet(UUID uuid) {
-        logger.debug("Getting Video API v2 provision status and SMS API v2 status for {}.", uuid);
-
-        return ResponseEntity.ok(toMeetingStatus(healthcheckService.getStatusV2(uuid)));
     }
 
     private Status createStatus(dk.medcom.healthcheck.service.model.Status serviceStatus) {

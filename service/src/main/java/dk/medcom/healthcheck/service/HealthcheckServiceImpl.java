@@ -14,6 +14,7 @@ import dk.medcom.healthcheck.client.videoapi.VideoApiClient;
 import dk.medcom.healthcheck.client.videoapi.model.CreateMeeting;
 import dk.medcom.healthcheck.service.model.*;
 import org.apache.cxf.ws.security.tokenstore.SecurityToken;
+import org.openapitools.model.ApiVersion;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -78,7 +79,22 @@ public class HealthcheckServiceImpl implements HealthcheckService {
     }
 
     @Override
-    public MeetingStatus getStatus(UUID uuid) {
+    public MeetingStatus getStatus(UUID uuid, ApiVersion apiVersion) {
+        return switch (apiVersion) {
+            case V1 -> getStatusV1(uuid);
+            case V2 -> getStatusV2(uuid);
+        };
+    }
+
+    @Override
+    public ProvisionStatus getProvisionStatus(UUID uuid, ApiVersion apiVersion) {
+        return switch (apiVersion) {
+            case V1 -> provisionStatus(stsClient.requestToken(), uuid);
+            case V2 -> provisionStatus(videoApiV2Client, keycloakClientCredentialsClient.login(), uuid);
+        };
+    }
+
+    private MeetingStatus getStatusV1(UUID uuid) {
         var stsToken = stsClient.requestToken();
 
         var provisionStatus = provisionStatus(stsToken, uuid);
@@ -87,22 +103,7 @@ public class HealthcheckServiceImpl implements HealthcheckService {
         return new MeetingStatus(provisionStatus, smsStatus);
     }
 
-    @Override
-    public ProvisionStatus getProvisionStatus(UUID uuid) {
-        var stsToken = stsClient.requestToken();
-
-        return provisionStatus(stsToken, uuid);
-    }
-
-    @Override
-    public ProvisionStatus getProvisionStatusV2(UUID uuid) {
-        var keycloakAccessToken = keycloakClientCredentialsClient.login();
-
-        return provisionStatus(videoApiV2Client, keycloakAccessToken, uuid);
-    }
-
-    @Override
-    public MeetingStatus getStatusV2(UUID uuid) {
+    private MeetingStatus getStatusV2(UUID uuid) {
         var keycloakAccessToken = keycloakClientCredentialsClient.login();
 
         var provisionStatus = provisionStatus(videoApiV2Client, keycloakAccessToken, uuid);

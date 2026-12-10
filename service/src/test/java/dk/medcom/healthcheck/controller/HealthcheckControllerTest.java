@@ -1,6 +1,7 @@
 package dk.medcom.healthcheck.controller;
 
 import dk.medcom.healthcheck.service.HealthcheckService;
+import org.openapitools.model.ApiVersion;
 import dk.medcom.healthcheck.service.model.HealthcheckResult;
 import dk.medcom.healthcheck.service.model.MeetingStatus;
 import dk.medcom.healthcheck.service.model.ProvisionStatus;
@@ -85,17 +86,32 @@ public class HealthcheckControllerTest {
     }
 
     @Test
-    public void testGetVideoApiV2Status() {
+    public void testGetStatusV1() {
         var uuid = UUID.randomUUID();
-        Mockito.when(healthcheckService.getStatusV2(uuid)).thenReturn(new MeetingStatus(new ProvisionStatus("PROVISIONED_OK", 1234L), new SmsStatus("DELIVERED")));
+        Mockito.when(healthcheckService.getStatus(uuid, ApiVersion.V1)).thenReturn(new MeetingStatus(new ProvisionStatus("PROVISIONED_OK", 4321L), new SmsStatus("Delivered")));
 
-        var result = healthcheckController.v1VideoApiV2StatusUuidGet(uuid);
+        var result = healthcheckController.v1StatusUuidGet(uuid, ApiVersion.V1);
+
+        assertEquals(200, result.getStatusCode().value());
+        assertEquals("PROVISIONED_OK", result.getBody().getSchedulingInfo().getProvisionStatus());
+        assertEquals(4321L, result.getBody().getSchedulingInfo().getTimeToProvision());
+        assertEquals("Delivered", result.getBody().getSmsInfo().getStatus());
+        Mockito.verify(healthcheckService).getStatus(uuid, ApiVersion.V1);
+        Mockito.verifyNoMoreInteractions(healthcheckService);
+    }
+
+    @Test
+    public void testGetStatusV2() {
+        var uuid = UUID.randomUUID();
+        Mockito.when(healthcheckService.getStatus(uuid, ApiVersion.V2)).thenReturn(new MeetingStatus(new ProvisionStatus("PROVISIONED_OK", 1234L), new SmsStatus("DELIVERED")));
+
+        var result = healthcheckController.v1StatusUuidGet(uuid, ApiVersion.V2);
 
         assertEquals(200, result.getStatusCode().value());
         assertEquals("PROVISIONED_OK", result.getBody().getSchedulingInfo().getProvisionStatus());
         assertEquals(1234L, result.getBody().getSchedulingInfo().getTimeToProvision());
         assertEquals("DELIVERED", result.getBody().getSmsInfo().getStatus());
-        Mockito.verify(healthcheckService).getStatusV2(uuid);
+        Mockito.verify(healthcheckService).getStatus(uuid, ApiVersion.V2);
         Mockito.verifyNoMoreInteractions(healthcheckService);
     }
 }

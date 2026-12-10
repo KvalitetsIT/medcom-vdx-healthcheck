@@ -22,7 +22,7 @@ table {
         }
 
         async function getProvisionStatusV2() {
-            let response = await fetch('/v1/video-api-v2/status/' + uuidV2);
+            let response = await fetch('/v1/status/' + uuidV2 + '?api-version=V2');
             return await response.json();
         }
 
