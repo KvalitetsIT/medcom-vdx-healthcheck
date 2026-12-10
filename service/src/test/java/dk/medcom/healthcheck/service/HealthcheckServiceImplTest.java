@@ -199,7 +199,7 @@ public class HealthcheckServiceImplTest {
     }
 
     @Test
-    public void testShortLinkV2Ok() {
+    public void testShortLinkV2_Ok() {
         Mockito.when(stsClient.requestToken()).thenReturn(new Result<>(false, "STS ERROR", 10L, null));
 
         var result = healthcheckService.checkHealth();
