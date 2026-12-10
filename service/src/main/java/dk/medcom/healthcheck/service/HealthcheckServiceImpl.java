@@ -12,8 +12,6 @@ import dk.medcom.healthcheck.client.sms.model.SmsRequest;
 import dk.medcom.healthcheck.client.sms.model.SmsResponse;
 import dk.medcom.healthcheck.client.videoapi.VideoApiClient;
 import dk.medcom.healthcheck.client.videoapi.model.CreateMeeting;
-import dk.medcom.healthcheck.client.videoapi.model.Meeting;
-import dk.medcom.healthcheck.client.videoapi.model.SchedulingInfo;
 import dk.medcom.healthcheck.service.model.*;
 import org.apache.cxf.ws.security.tokenstore.SecurityToken;
 import org.slf4j.Logger;
@@ -24,7 +22,6 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
 public class HealthcheckServiceImpl implements HealthcheckService {
@@ -38,6 +35,7 @@ public class HealthcheckServiceImpl implements HealthcheckService {
     private final SmsClient smsClient;
     private final KeycloakClient keycloakClientCredentialsClient;
     private final KeycloakClient keycloakUserClient;
+    private final VideoApiClient videoApiV2Client;
     private final SmsClient smsV2Client;
 
     public HealthcheckServiceImpl(StsClient stsClient,
@@ -49,6 +47,7 @@ public class HealthcheckServiceImpl implements HealthcheckService {
                                   SmsClient smsClient,
                                   KeycloakClient keycloakClientCredentialsClient,
                                   KeycloakClient keycloakUserClient,
+                                  VideoApiClient videoApiV2Client,
                                   SmsClient smsV2Client) {
         this.stsClient = stsClient;
         this.shortLinkClient = shortLinkClient;
@@ -59,6 +58,7 @@ public class HealthcheckServiceImpl implements HealthcheckService {
         this.smsClient = smsClient;
         this.keycloakClientCredentialsClient = keycloakClientCredentialsClient;
         this.keycloakUserClient = keycloakUserClient;
+        this.videoApiV2Client = videoApiV2Client;
         this.smsV2Client = smsV2Client;
     }
 
@@ -98,14 +98,14 @@ public class HealthcheckServiceImpl implements HealthcheckService {
     public ProvisionStatus getProvisionStatusV2(UUID uuid) {
         var keycloakAccessToken = keycloakClientCredentialsClient.login();
 
-        return provisionStatus(videoApiClient::readSchedulingInfoV2, videoApiClient::closeMeetingV2, keycloakAccessToken, uuid);
+        return provisionStatus(videoApiV2Client, keycloakAccessToken, uuid);
     }
 
     @Override
     public MeetingStatus getStatusV2(UUID uuid) {
         var keycloakAccessToken = keycloakClientCredentialsClient.login();
 
-        var provisionStatus = provisionStatus(videoApiClient::readSchedulingInfoV2, videoApiClient::closeMeetingV2, keycloakAccessToken, uuid);
+        var provisionStatus = provisionStatus(videoApiV2Client, keycloakAccessToken, uuid);
         var smsStatus = smsStatus(smsV2Client, keycloakAccessToken, uuid);
 
         return new MeetingStatus(provisionStatus, smsStatus);
@@ -115,18 +115,15 @@ public class HealthcheckServiceImpl implements HealthcheckService {
         Result<AccessToken> accessToken = getVideoApiAccessToken(stsToken);
         Result<String> token = callIfOk(accessToken, () -> new Result<>(accessToken.responseTime(), accessToken.result().getAccessToken().toString()));
 
-        return provisionStatus(videoApiClient::readSchedulingInfoV1, videoApiClient::closeMeetingV1, token, uuid);
+        return provisionStatus(videoApiClient, token, uuid);
     }
 
-    private ProvisionStatus provisionStatus(BiFunction<String, UUID, Result<SchedulingInfo>> readSchedulingInfo,
-                                            BiFunction<String, UUID, Result<Meeting>> closeMeeting,
-                                            Result<String> accessToken,
-                                            UUID uuid) {
-        var schedulingInfo = callIfOk(accessToken, () -> readSchedulingInfo.apply(accessToken.result(), uuid));
+    private ProvisionStatus provisionStatus(VideoApiClient client, Result<String> accessToken, UUID uuid) {
+        var schedulingInfo = callIfOk(accessToken, () -> client.readSchedulingInfo(accessToken.result(), uuid));
 
         if(schedulingInfo.ok()) {
             if(schedulingInfo.result().provisionStatus().equals("PROVISIONED_OK")) {
-                closeMeeting.apply(accessToken.result(), uuid);
+                client.closeMeeting(accessToken.result(), uuid);
             }
 
             var timeToProvision = 0L;
@@ -200,7 +197,7 @@ public class HealthcheckServiceImpl implements HealthcheckService {
         UUID meetingUuid = null;
         var createMeetingResponse = callIfOk(accessToken, () -> {
             logger.info("Call VideoAPI using access token.");
-            return videoApiClient.createMeetingV1(accessToken.result().getAccessToken().toString(), createMeeting());
+            return videoApiClient.createMeeting(accessToken.result().getAccessToken().toString(), createMeeting());
         });
 
         if(createMeetingResponse.ok()) {
@@ -217,14 +214,14 @@ public class HealthcheckServiceImpl implements HealthcheckService {
 
         if(closeMeeting) {
             // Closing meeting again by setting end time to now().
-            callIfOk(createMeetingResponse, () -> videoApiClient.closeMeetingV1(accessToken.result().getAccessToken().toString(), createMeetingResponse.result().getUuid()));
+            callIfOk(createMeetingResponse, () -> videoApiClient.closeMeeting(accessToken.result().getAccessToken().toString(), createMeetingResponse.result().getUuid()));
         }
 
         // Video API v2 is called with the access token from the Keycloak client credentials login.
         var keycloakClientCredentials = keycloakClientCredentialsClient.login();
         var createMeetingV2Response = callIfOk(keycloakClientCredentials, () -> {
             logger.info("Call VideoAPI v2 using access token from Keycloak.");
-            return videoApiClient.createMeetingV2(keycloakClientCredentials.result(), createMeeting());
+            return videoApiV2Client.createMeeting(keycloakClientCredentials.result(), createMeeting());
         });
 
         UUID meetingUuidV2 = null;
@@ -241,7 +238,7 @@ public class HealthcheckServiceImpl implements HealthcheckService {
         }
 
         if(closeMeeting) {
-            callIfOk(createMeetingV2Response, () -> videoApiClient.closeMeetingV2(keycloakClientCredentials.result(), createMeetingV2Response.result().getUuid()));
+            callIfOk(createMeetingV2Response, () -> videoApiV2Client.closeMeeting(keycloakClientCredentials.result(), createMeetingV2Response.result().getUuid()));
         }
 
         return new HealthcheckResult(createStatus(stsToken),
