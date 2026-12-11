@@ -45,10 +45,15 @@ public class HealthcheckConfiguration {
     private static final Logger logger = LoggerFactory.getLogger(HealthcheckConfiguration.class);
 
     @Bean
-    public HealthcheckService healthcheckService(StsClient stsClient, ShortLinkClient shortLinkClient, AuthorizationClient videpApiAuthorizationClient, VideoApiClient videoApiClient, AuthorizationClient smsAuthorizationClient, SmsClient smsClient,
+    public HealthcheckService healthcheckService(StsClient stsClient, ShortLinkClient shortLinkClient, AuthorizationClient videpApiAuthorizationClient,
+                                                 @Qualifier("videoApiClient") VideoApiClient videoApiClient,
+                                                 AuthorizationClient smsAuthorizationClient,
+                                                 @Qualifier("smsClient") SmsClient smsClient,
                                                  @Qualifier("keycloakClientCredentialsClient") KeycloakClient keycloakClientCredentialsClient,
-                                                 @Qualifier("keycloakUserClient") KeycloakClient keycloakUserClient) {
-        return new HealthcheckServiceImpl(stsClient, shortLinkClient, videpApiAuthorizationClient, videoApiClient, new TokenEncoder(), smsAuthorizationClient, smsClient, keycloakClientCredentialsClient, keycloakUserClient);
+                                                 @Qualifier("keycloakUserClient") KeycloakClient keycloakUserClient,
+                                                 @Qualifier("videoApiV2Client") VideoApiClient videoApiV2Client,
+                                                 @Qualifier("smsV2Client") SmsClient smsV2Client) {
+        return new HealthcheckServiceImpl(stsClient, shortLinkClient, videpApiAuthorizationClient, videoApiClient, new TokenEncoder(), smsAuthorizationClient, smsClient, keycloakClientCredentialsClient, keycloakUserClient, videoApiV2Client, smsV2Client);
     }
 
     @Bean
@@ -75,7 +80,12 @@ public class HealthcheckConfiguration {
 
     @Bean
     public SmsClient smsClient(WebClient.Builder webClientBuilder, @Value("${SMS_ENDPOINT}") String smsApiEndpoint, KeyStore keyStore, @Value("${STS_STORE_PASSWORD}")String keystorePassword) throws UnrecoverableKeyException, NoSuchAlgorithmException, KeyStoreException, KeyManagementException {
-        return new SmsClientImpl(enhanceForMTls(webClientBuilder, keyStore, keystorePassword), smsApiEndpoint);
+        return new SmsClientImpl(enhanceForMTls(webClientBuilder, keyStore, keystorePassword), smsApiEndpoint, "v1", "Holder-of-key");
+    }
+
+    @Bean
+    public SmsClient smsV2Client(WebClient.Builder webClientBuilder, @Value("${SMS_ENDPOINT}") String smsApiEndpoint, KeyStore keyStore, @Value("${STS_STORE_PASSWORD}")String keystorePassword) throws UnrecoverableKeyException, NoSuchAlgorithmException, KeyStoreException, KeyManagementException {
+        return new SmsClientImpl(enhanceForMTls(webClientBuilder, keyStore, keystorePassword), smsApiEndpoint, "v2", "Bearer");
     }
 
     @Bean
@@ -85,7 +95,12 @@ public class HealthcheckConfiguration {
 
     @Bean
     public VideoApiClient videoApiClient(WebClient.Builder webClientBuilder, @Value("${VIDEOAPI_ENDPOINT}") String videoApiEndpoint, KeyStore keyStore, @Value("${STS_STORE_PASSWORD}")String keystorePassword) throws UnrecoverableKeyException, NoSuchAlgorithmException, KeyStoreException, KeyManagementException {
-        return new VideoApiClientImpl(enhanceForMTls(webClientBuilder, keyStore, keystorePassword), videoApiEndpoint);
+        return new VideoApiClientImpl(enhanceForMTls(webClientBuilder, keyStore, keystorePassword), videoApiEndpoint, "", "Holder-of-key");
+    }
+
+    @Bean
+    public VideoApiClient videoApiV2Client(WebClient.Builder webClientBuilder, @Value("${VIDEOAPI_ENDPOINT}") String videoApiEndpoint, KeyStore keyStore, @Value("${STS_STORE_PASSWORD}")String keystorePassword) throws UnrecoverableKeyException, NoSuchAlgorithmException, KeyStoreException, KeyManagementException {
+        return new VideoApiClientImpl(enhanceForMTls(webClientBuilder, keyStore, keystorePassword), videoApiEndpoint, "/v2", "Bearer");
     }
 
     private WebClient.Builder enhanceForMTls(WebClient.Builder webClientBuilder, KeyStore keyStore, String password) throws NoSuchAlgorithmException, KeyManagementException, UnrecoverableKeyException, KeyStoreException {

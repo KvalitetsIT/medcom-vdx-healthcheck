@@ -74,7 +74,7 @@ public class KeycloakUserLoginClient implements KeycloakClient {
     }
 
     @Override
-    public Result<Void> login() {
+    public Result<String> login() {
         var start = System.currentTimeMillis();
         try {
             if(authUrl == null) {
@@ -99,7 +99,7 @@ public class KeycloakUserLoginClient implements KeycloakClient {
                 return new Result<>(false, logoutError, responseTime, null);
             }
 
-            return new Result<>(responseTime, null);
+            return new Result<>(responseTime, token.accessToken());
         } catch (LoginException e) {
             logger.error("Keycloak test user login failed: {}", e.getMessage());
             return new Result<>(false, e.getMessage(), System.currentTimeMillis() - start, null);

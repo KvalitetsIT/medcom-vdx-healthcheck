@@ -44,11 +44,14 @@ paths:
     get:
       tags:
         - Healthcheck
+      summary: Provision and SMS status of a meeting created by the health check
+      description: Provision status of a meeting created by the health check and status of the SMS sent for it. The meeting is closed when it is provisioned. Use api-version to select whether Video API v1 and SMS API v1 (authenticated with STS) or Video API v2 and SMS API v2 (authenticated with Keycloak client credentials) are called.
       parameters:
         - $ref: '#/components/parameters/uuid'
+        - $ref: '#/components/parameters/api-version'
       responses:
         '200':
-          description: The announcement for the given uuid.
+          description: Provision and SMS status of the meeting.
           content:
             application/json:
               schema:
@@ -77,9 +80,24 @@ components:
         type: string
         format: uuid
       example: 50edcf81-d36f-4246-a4af-168ba37fd57b
+    api-version:
+      name: api-version
+      in: query
+      description: Version of Video API and SMS API to get the status from.
+      required: false
+      schema:
+        $ref: '#/components/schemas/api-version'
 
 
   schemas:
+    api-version:
+      description: Version of Video API and SMS API. V1 is authenticated with STS, V2 with Keycloak client credentials.
+      type: string
+      enum:
+        - V1
+        - V2
+      default: V1
+
     healthcheckResponse:
       type: object
       required:
@@ -110,6 +128,12 @@ components:
           $ref: '#/components/schemas/status'
         keycloak-user-flow:
           description: Keycloak login as test user through the login page and an identity provider (broker) using the authorization code flow with PKCE. The session is ended again by calling logout.
+          $ref: '#/components/schemas/status'
+        video-api-v2:
+          description: Create a meeting in Video API v2 using the access token from the Keycloak client credentials login.
+          $ref: '#/components/schemas/status'
+        short-link-v2:
+          description: Short link status for the meeting created in Video API v2.
           $ref: '#/components/schemas/status'
 
     status:

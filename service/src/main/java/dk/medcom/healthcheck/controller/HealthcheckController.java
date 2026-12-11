@@ -38,22 +38,26 @@ public class HealthcheckController implements HealthcheckApi {
         healthcheckResponse.setVideoApiAccessToken(accessTokenForVideoApi);
         healthcheckResponse.setKeycloakClientCredentialsFlow(createStatus(serviceResponse.keycloakClientCredentials()));
         healthcheckResponse.setKeycloakUserFlow(createStatus(serviceResponse.keycloakUser()));
+        healthcheckResponse.setVideoApiV2(createStatus(serviceResponse.videoApiV2()));
+        healthcheckResponse.setShortLinkV2(createStatus(serviceResponse.shortLinkV2()));
 
         return ResponseEntity.ok(healthcheckResponse);
     }
 
     @Override
-    public ResponseEntity<MeetingStatus> v1StatusUuidGet(UUID uuid) {
-        logger.debug("Getting provision status for {}.", uuid);
+    public ResponseEntity<MeetingStatus> v1StatusUuidGet(UUID uuid, ApiVersion apiVersion) {
+        logger.debug("Getting provision status and SMS status for {} using API version {}.", uuid, apiVersion);
 
-        var result = healthcheckService.getStatus(uuid);
+        return ResponseEntity.ok(toMeetingStatus(healthcheckService.getStatus(uuid, apiVersion)));
+    }
 
+    private MeetingStatus toMeetingStatus(dk.medcom.healthcheck.service.model.MeetingStatus result) {
         var provisionStatus = result.provisionStatus();
         var smsStatus = result.smsStatus();
 
-        return ResponseEntity.ok(new MeetingStatus()
+        return new MeetingStatus()
                 .schedulingInfo(new SchedulingInfo(provisionStatus.status(), provisionStatus.timeToProvision()))
-                .smsInfo(new SmsInfo(smsStatus.status())));
+                .smsInfo(new SmsInfo(smsStatus.status()));
     }
 
     private Status createStatus(dk.medcom.healthcheck.service.model.Status serviceStatus) {
