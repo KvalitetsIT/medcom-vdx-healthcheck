@@ -18,7 +18,7 @@ jobs:
         echo "DOCKER_DOCUMENTATION=kvalitetsit/medcom-vdx-healthcheck-documentation" >> $GITHUB_ENV
 
 # Checkout source code
-    - uses: actions/checkout@v6.0.3
+    - uses: actions/checkout@v7.0.1
 
 # Fail if DOCKER_SERVICE is medcom-vdx-healthcheck and repo is not medcom-vdx-healthcheck. This step can be deleted once
     - name: Initial build
@@ -26,7 +26,7 @@ jobs:
 
 # Cache maven stuff
     - name: Cache local Maven repository
-      uses: actions/cache@v5.0.5
+      uses: actions/cache@v6.1.0
       with:
         path: ~/.m2/repository
         key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
@@ -98,7 +98,7 @@ jobs:
       run: ./build/docker-push.sh ${{ env.DOCKER_DOCUMENTATION }}:${{ steps.tag.outputs.VERSION }}
 
     - name: Create Release Notes
-      uses: softprops/action-gh-release@v3.0.2
+      uses: softprops/action-gh-release@v3.0.4
       if: ${{ steps.tag.conclusion != 'skipped' }}
       with:
         generate_release_notes: true
