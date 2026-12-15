@@ -21,7 +21,7 @@
 	<parent>
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
-		<version>4.1.2</version>
+		<version>4.2.0</version>
 	</parent>
 	<groupId>dk.kvalitetsit.medcom-vdx-healthcheck</groupId>
 	<artifactId>medcom-vdx-healthcheck</artifactId>
@@ -101,14 +101,14 @@
 			<dependency>
 				<groupId>org.openapitools</groupId>
 				<artifactId>jackson-databind-nullable</artifactId>
-				<version>0.2.9</version>
+				<version>0.2.13</version>
 			</dependency>
 
 			<!-- Swagger annotations -->
 			<dependency>
 				<groupId>io.swagger.core.v3</groupId>
 				<artifactId>swagger-annotations</artifactId>
-				<version>2.2.55</version>
+				<version>3.0.0</version>
 			</dependency>
 
 			<!-- STS client -->
@@ -139,13 +139,13 @@
 			<dependency>
 				<groupId>org.mock-server</groupId>
 				<artifactId>mockserver</artifactId>
-				<version>5.15.0</version>
+				<version>9.4.0</version>
 			</dependency>
 
 			<dependency>
 				<groupId>org.mock-server</groupId>
 				<artifactId>mockserver-client-java</artifactId>
-				<version>5.15.0</version>
+				<version>9.4.0</version>
 			</dependency>
 
 			<!-- Code coverage -->
