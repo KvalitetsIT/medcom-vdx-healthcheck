@@ -12,9 +12,11 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -25,12 +27,14 @@ import java.util.function.Supplier;
 
 /**
  * Login to Keycloak as a test user through an identity provider (broker) using the authorization code flow with PKCE.
- * The login is done with HtmlUnit in the same way as in medcom-vdx-borgerrettet.
+ * The login is done with HtmlUnit in the same way as in medcom-vdx-borgerrettet. JavaScript is disabled, so SAML HTTP POST
+ * bindings to and from a SAML identity provider are submitted explicitly.
  */
 public class KeycloakUserLoginClient implements KeycloakClient {
     private static final Logger logger = LoggerFactory.getLogger(KeycloakUserLoginClient.class);
 
     static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
+    private static final int MAX_LOGIN_STEPS = 20;
 
     private final Supplier<org.htmlunit.WebClient> browserFactory;
     private final WebClient webClient;
@@ -119,21 +123,21 @@ public class KeycloakUserLoginClient implements KeycloakClient {
             options.setCssEnabled(false);
             options.setTimeout((int) requestTimeout.toMillis());
 
-            // Go to Keycloak login form and choose IdP
             var codeChallenge = generateCodeChallenge(codeVerifier);
             HtmlPage page = wc.getPage(authUrl + "?client_id=" + clientId + "&redirect_uri=" + redirectUri + "&response_type=code&scope=openid" + "&code_challenge=" + codeChallenge + "&code_challenge_method=S256");
 
             HtmlAnchor idpButton = (HtmlAnchor) page.getElementById("zocial-" + brokerIdP);
-            HtmlPage idpLoginPage;
-            if (idpButton != null) {
-                idpLoginPage = idpButton.click();
-            } else {
+            if (idpButton == null) {
                 logger.warn("Login failed. IdP button not found.");
                 throw new LoginException("Login failed. IdP button not found.");
             }
 
-            // Find login form
-            HtmlForm form = idpLoginPage.getForms().getFirst();
+            var idpLoginPage = submitSamlPostBindings(wc, idpButton.click());
+
+            HtmlForm form = idpLoginPage instanceof HtmlPage htmlPage ? loginForm(htmlPage) : null;
+            if (form == null) {
+                throw new LoginException("Login failed. Login form of identity provider not found.");
+            }
 
             HtmlTextInput usernameField = form.getInputByName("username");
             HtmlPasswordInput passwordField = form.getInputByName("password");
@@ -141,32 +145,15 @@ public class KeycloakUserLoginClient implements KeycloakClient {
             usernameField.setValueAttribute(username);  // Set username
             passwordField.setValueAttribute(password);  // Set password
 
-            // Send form
+            HtmlElement loginButton = form.getFirstByXPath(".//*[@name='login']");
+            if (loginButton == null) {
+                throw new LoginException("Login failed. Login button not found.");
+            }
+
             options.setRedirectEnabled(false);
             options.setThrowExceptionOnFailingStatusCode(false);
-            var resultPage = form.getButtonByName("login").click();
 
-            var location = resultPage.getWebResponse().getResponseHeaderValue("location");
-            resultPage = wc.getPage(location);
-
-            location = resultPage.getWebResponse().getResponseHeaderValue("location");
-
-            if (location.contains("first-broker-login")) {
-                resultPage = handleFirstBrokerLogin(wc, location);
-            }
-
-            location = resultPage.getWebResponse().getResponseHeaderValue("location");
-
-            // Find authorization code in URL
-            if (location.contains("?code=")) {
-                return location.split("\\?code=")[1].split("&")[0];
-            } else if (location.contains("&code=")) {
-                return location.split("&code=")[1].split("&")[0];
-            } else {
-                logger.warn("Login failed. Authorization code not found.");
-                throw new LoginException("Login failed. Authorization code not found.");
-            }
-
+            return followToAuthCode(wc, loginButton.click());
         } catch (LoginException e) {
             throw e;
         } catch (Exception e) {
@@ -175,30 +162,84 @@ public class KeycloakUserLoginClient implements KeycloakClient {
         }
     }
 
-    private Page handleFirstBrokerLogin(org.htmlunit.WebClient wc, String location) throws IOException {
-        var resultPage = wc.getPage(location);
-        if (resultPage.isHtmlPage()) {
-            HtmlPage res = (HtmlPage) resultPage;
+    private String followToAuthCode(org.htmlunit.WebClient wc, Page page) throws IOException {
+        for (int i = 0; i < MAX_LOGIN_STEPS; i++) {
+            var location = page.getWebResponse().getResponseHeaderValue("location");
+            logger.debug("Login step {}: {} returned {}. Location: {}", i, stripQuery(page.getUrl()), page.getWebResponse().getStatusCode(), stripQuery(location));
+            if (location != null) {
+                if (location.startsWith(redirectUri)) {
+                    return authCode(location);
+                }
 
-            HtmlElement continueButton = res.getFirstByXPath("//form//button[@type='submit']");
+                page = wc.getPage(new URL(page.getUrl(), location));
+                if (location.contains("first-broker-login")) {
+                    page = clickSubmit(page);
+                }
+                continue;
+            }
 
-            resultPage = continueButton.click();
+            if (page instanceof HtmlPage htmlPage) {
+                var samlForm = samlPostBindingForm(htmlPage);
+                if (samlForm != null) {
+                    page = wc.getPage(samlForm.getWebRequest(null));
+                    continue;
+                }
+
+                if (loginForm(htmlPage) != null) {
+                    logger.warn("Login failed. Still on login page.");
+                    throw new LoginException("Login failed. Still on login page after login. Wrong username or password?");
+                }
+            }
+
+            logger.warn("Login failed. Authorization code not found.");
+            throw new LoginException("Login failed. Authorization code not found.");
         }
 
-        location = resultPage.getWebResponse().getResponseHeaderValue("location");
+        throw new LoginException("Login failed. Authorization code not found after %s steps.".formatted(MAX_LOGIN_STEPS));
+    }
 
-        if (location.contains("after-first-broker-login")) {
-            resultPage = wc.getPage(location);
-            if (resultPage.isHtmlPage()) {
-                HtmlPage res = (HtmlPage) resultPage;
+    private String authCode(String location) {
+        var code = UriComponentsBuilder.fromUriString(location).build().getQueryParams().getFirst("code");
+        if (!isSet(code)) {
+            logger.warn("Login failed. Authorization code not found.");
+            throw new LoginException("Login failed. Authorization code not found.");
+        }
+        return code;
+    }
 
-                HtmlElement continueButton = res.getFirstByXPath("//form//button[@type='submit']");
+    private Page submitSamlPostBindings(org.htmlunit.WebClient wc, Page page) throws IOException {
+        for (int i = 0; i < MAX_LOGIN_STEPS && page instanceof HtmlPage htmlPage; i++) {
+            var samlForm = samlPostBindingForm(htmlPage);
+            if (samlForm == null) {
+                return page;
+            }
+            page = wc.getPage(samlForm.getWebRequest(null));
+        }
+        return page;
+    }
 
-                resultPage = continueButton.click();
+    private static HtmlForm samlPostBindingForm(HtmlPage page) {
+        return page.getForms().stream()
+                .filter(f -> !f.getInputsByName("SAMLRequest").isEmpty() || !f.getInputsByName("SAMLResponse").isEmpty())
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static HtmlForm loginForm(HtmlPage page) {
+        return page.getForms().stream()
+                .filter(f -> !f.getInputsByName("username").isEmpty() && !f.getInputsByName("password").isEmpty())
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static Page clickSubmit(Page page) throws IOException {
+        if (page instanceof HtmlPage htmlPage) {
+            HtmlElement continueButton = htmlPage.getFirstByXPath("//form//*[(self::button or self::input) and @type='submit']");
+            if (continueButton != null) {
+                return continueButton.click();
             }
         }
-
-        return resultPage;
+        return page;
     }
 
     private MultiValueMap<String, String> codeForm(String code, String codeVerifier) {
@@ -257,6 +298,13 @@ public class KeycloakUserLoginClient implements KeycloakClient {
             return null;
         }
         return tokenUrl.substring(0, tokenUrl.length() - tokenPathSuffix.length()) + "/" + endpoint;
+    }
+
+    /**
+     * Remove query parameters from a URL before logging it, as they can contain the authorization code.
+     */
+    private static String stripQuery(Object url) {
+        return url == null ? null : url.toString().split("\\?")[0];
     }
 
     private static boolean isSet(String s) {
