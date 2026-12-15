@@ -16,9 +16,17 @@ import java.util.UUID;
 public class VideoApiClientImpl implements VideoApiClient {
     private static final Logger logger = LoggerFactory.getLogger(VideoApiClientImpl.class);
     private final WebClient webClient;
+    private final String pathPrefix;
+    private final String authorizationScheme;
 
-    public VideoApiClientImpl(WebClient.Builder webClientBuilder, String endpoint) {
-        logger.info("Video API endpoint: " + endpoint);
+    /**
+     * @param pathPrefix          prefix of the API paths, e.g. "/v2". Empty for v1.
+     * @param authorizationScheme scheme of the Authorization header, e.g. "Holder-of-key" for v1 and "Bearer" for v2.
+     */
+    public VideoApiClientImpl(WebClient.Builder webClientBuilder, String endpoint, String pathPrefix, String authorizationScheme) {
+        this.pathPrefix = pathPrefix;
+        this.authorizationScheme = authorizationScheme;
+        logger.info("Video API endpoint: {}, path prefix: '{}', authorization scheme: {}", endpoint, pathPrefix, authorizationScheme);
         webClient = webClientBuilder
                 .baseUrl(endpoint)
                 .build();
@@ -29,8 +37,8 @@ public class VideoApiClientImpl implements VideoApiClient {
         long start = System.currentTimeMillis();
         try {
             var createMeetingResult = webClient.post()
-                    .uri("/meetings/")
-                    .header("Authorization", "Holder-of-key " + accessToken)
+                    .uri(pathPrefix + "/meetings/")
+                    .header("Authorization", authorizationScheme + " " + accessToken)
                     .bodyValue(createMeeting)
                     .retrieve()
                     .bodyToMono(Meeting.class)
@@ -54,8 +62,8 @@ public class VideoApiClientImpl implements VideoApiClient {
             var patchMeeting = new PatchMeeting();
             patchMeeting.setEndTime(OffsetDateTime.now());
             var createMeetingResult = webClient.patch()
-                    .uri("/meetings/{uuid}", createMeeting)
-                    .header("Authorization", "Holder-of-key " + accessToken)
+                    .uri(pathPrefix + "/meetings/{uuid}", createMeeting)
+                    .header("Authorization", authorizationScheme + " " + accessToken)
                     .bodyValue(patchMeeting)
                     .retrieve()
                     .bodyToMono(Meeting.class);
@@ -73,8 +81,8 @@ public class VideoApiClientImpl implements VideoApiClient {
         long start = System.currentTimeMillis();
         try {
             var schedulingInfo = webClient.get()
-                    .uri("/scheduling-info/{uuid}", meetingUuid)
-                    .header("Authorization", "Holder-of-key " + accessToken)
+                    .uri(pathPrefix + "/scheduling-info/{uuid}", meetingUuid)
+                    .header("Authorization", authorizationScheme + " " + accessToken)
                     .retrieve()
                     .bodyToMono(SchedulingInfo.class)
                     .block();

@@ -16,9 +16,17 @@ import java.util.UUID;
 public class SmsClientImpl implements SmsClient {
     private static final Logger logger = LoggerFactory.getLogger(SmsClientImpl.class);
     private final WebClient webClient;
+    private final String apiVersion;
+    private final String authorizationScheme;
 
-    public SmsClientImpl(WebClient.Builder webClientBuilder, String endpoint) {
-        logger.info("Video API endpoint: {}", endpoint);
+    /**
+     * @param apiVersion          version part of the API paths, e.g. "v1" or "v2".
+     * @param authorizationScheme scheme of the Authorization header, e.g. "Holder-of-key" for v1 and "Bearer" for v2.
+     */
+    public SmsClientImpl(WebClient.Builder webClientBuilder, String endpoint, String apiVersion, String authorizationScheme) {
+        this.apiVersion = apiVersion;
+        this.authorizationScheme = authorizationScheme;
+        logger.info("SMS API endpoint: {}, API version: {}, authorization scheme: {}", endpoint, apiVersion, authorizationScheme);
         webClient = webClientBuilder
                 .baseUrl(endpoint)
                 .build();
@@ -29,8 +37,8 @@ public class SmsClientImpl implements SmsClient {
         long start = System.currentTimeMillis();
         try {
             var smsResponse = webClient.post()
-                    .uri("/v1/meeting/{uuid}", meeting.toString())
-                    .header("Authorization", "Holder-of-key " + accessToken)
+                    .uri("/{version}/meeting/{uuid}", apiVersion, meeting.toString())
+                    .header("Authorization", authorizationScheme + " " + accessToken)
                     .bodyValue(request)
                     .retrieve()
                     .bodyToMono(SmsResponse.class)
@@ -52,8 +60,8 @@ public class SmsClientImpl implements SmsClient {
         long start = System.currentTimeMillis();
         try {
             List<SmsStatus> smsStatus = webClient.get()
-                    .uri("/v1/meeting/{uuid}", meeting)
-                    .header("Authorization", "Holder-of-key " + accessToken)
+                    .uri("/{version}/meeting/{uuid}", apiVersion, meeting)
+                    .header("Authorization", authorizationScheme + " " + accessToken)
                     .retrieve()
                     .bodyToMono(new ParameterizedTypeReference<List<SmsStatus>>() {})
                     .block();

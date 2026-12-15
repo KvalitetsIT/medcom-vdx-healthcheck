@@ -57,11 +57,11 @@ In the docker-compose setup is also an example on how to set custom endpoints fo
 | STS_TRUST_CERT       | Pat<br/>h to STS signing certificate.                                                                | Yes      |
 | STS_CLIENT_CERT      | Path to STS Client certificate.                                                                      | Yes      |
 | STS_CLIENT_KEY       | Path to STS Client key.                                                                              | Yes      |
-| VIDEOAPI_ENDPOINT    | Video API endpoint                                                                                   | Yes      |
+| VIDEOAPI_ENDPOINT    | Video API endpoint. Used for both v1 (STS) and v2 (Keycloak, paths prefixed with `/v2`). | Yes      |
 | HEALTHCHECK_RATE     | Rate of healthcheck in java.time.Duration compliant format.                                          | Yes      |
 | SMS_ENDPOINT         | SMS Api endpoint                                                                                     | Yes      |
-| KEYCLOAK_TOKEN_URL   | Keycloak token endpoint, e.g. `https://host/realms/REALM/protocol/openid-connect/token`. Must end with `/token`; the logout endpoint is derived from it. | Yes      |
-| KEYCLOAK_CLIENT_ID   | Keycloak client id used for the client credentials login.                                            | Yes      |
+| KEYCLOAK_TOKEN_URL   | Keycloak token endpoint. Must end with `/token`; the logout endpoint is derived from it. | Yes      |
+| KEYCLOAK_CLIENT_ID   | Keycloak client id used for the client credentials login. The access token is also used to call Video API v2, so the client must be in the realm Video API v2 trusts and its token must have the claims `dk:medcom:video:role` (e.g. `meeting-user`), `dk:medcom:organisation_id` and `dk:medcom:email`. | Yes      |
 | KEYCLOAK_CLIENT_SECRET | Keycloak client secret used for the client credentials login.                                      | Yes      |
 | KEYCLOAK_USERNAME    | Username of the test user in the identity provider. The login uses the authorization code flow with PKCE through Keycloak's login page and the identity provider given by KEYCLOAK_BROKER_IDP (the password grant is deprecated in OAuth 2.1 and not used). The session is ended with a logout after each login. | Yes      |
 | KEYCLOAK_PASSWORD    | Password of the test user in the identity provider.                                                  | Yes      |

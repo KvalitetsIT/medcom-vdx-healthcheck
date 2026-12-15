@@ -41,7 +41,7 @@ public class KeycloakClientCredentialsClient implements KeycloakClient {
     }
 
     @Override
-    public Result<Void> login() {
+    public Result<String> login() {
         var start = System.currentTimeMillis();
         try {
             var form = clientForm();
@@ -55,7 +55,7 @@ public class KeycloakClientCredentialsClient implements KeycloakClient {
                 return new Result<>(false, "No access token in response from Keycloak.", responseTime, null);
             }
 
-            return new Result<>(responseTime, null);
+            return new Result<>(responseTime, token.accessToken());
         } catch (WebClientResponseException e) {
             logger.error("Wrong HTTP status from Keycloak token endpoint {}: {}", tokenUrl, e.getStatusCode().value());
             return new Result<>(false, "Wrong HTTP status from Keycloak: %s".formatted(e.getStatusCode().value()), System.currentTimeMillis() - start, null);
