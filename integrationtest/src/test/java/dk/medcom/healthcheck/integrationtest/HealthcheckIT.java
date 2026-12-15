@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.openapitools.client.ApiClient;
 import org.openapitools.client.ApiException;
 import org.openapitools.client.api.HealthcheckApi;
+import org.openapitools.client.model.ApiVersion;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -29,6 +30,22 @@ public class HealthcheckIT extends AbstractIntegrationTest {
     public void testCallService() throws ApiException {
 
         var result = healthcheckApi.v1StatusUuidGet(UUID.randomUUID(), null);
+
+        assertNotNull(result);
+    }
+
+    @Test
+    public void testCallServiceV1() throws ApiException {
+
+        var result = healthcheckApi.v1StatusUuidGet(UUID.randomUUID(), ApiVersion.V1);
+
+        assertNotNull(result);
+    }
+
+    @Test
+    public void testCallServiceV2() throws ApiException {
+
+        var result = healthcheckApi.v1StatusUuidGet(UUID.randomUUID(), ApiVersion.V2);
 
         assertNotNull(result);
     }
