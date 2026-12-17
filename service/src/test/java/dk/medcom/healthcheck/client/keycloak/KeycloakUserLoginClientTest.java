@@ -54,6 +54,24 @@ public class KeycloakUserLoginClientTest {
             </body></html>
             """;
 
+    private static final String SAML_IDP_URL = "http://keycloak/realms/idp/protocol/saml";
+    private static final String SAML_BROKER_ENDPOINT_URL = "http://keycloak/realms/test/broker/idp/endpoint";
+
+    private static final String SAML_POST_BINDING_PAGE = """
+            <html><body>
+            <script>window.onload = function() {document.forms[0].submit()};</script>
+            <form name="saml-post-binding" method="post" action="%s">
+              <input type="hidden" name="%s" value="saml+message="/>
+              <input type="hidden" name="RelayState" value="relay-state"/>
+              <noscript><input type="submit" value="Continue"/></noscript>
+            </form>
+            </body></html>
+            """;
+
+    private static final String IDP_LOGIN_PAGE_INPUT_BUTTON = IDP_LOGIN_PAGE.replace(
+            "<button type=\"submit\" id=\"kc-login\" name=\"login\">Sign In</button>",
+            "<input type=\"submit\" id=\"kc-login\" name=\"login\" value=\"Sign In\">");
+
     private final FakeBrowserConnection browser = new FakeBrowserConnection();
     private final FakeKeycloak keycloak = new FakeKeycloak();
 
@@ -111,6 +129,53 @@ public class KeycloakUserLoginClientTest {
         var logoutRequest = keycloak.requests.get(1);
         assertEquals(LOGOUT_URL, logoutRequest.url().toString());
         assertEquals("client_id=client&client_secret=secret&refresh_token=refresh%261", FakeKeycloak.body(logoutRequest));
+    }
+
+    @Test
+    public void testLoginSamlIdpPostBinding() {
+        browser.respondHtml(200, LOGIN_PAGE);
+        browser.respondHtml(200, SAML_POST_BINDING_PAGE.formatted(SAML_IDP_URL, "SAMLRequest"));
+        browser.respondHtml(200, IDP_LOGIN_PAGE_INPUT_BUTTON);
+        browser.respondHtml(200, SAML_POST_BINDING_PAGE.formatted(SAML_BROKER_ENDPOINT_URL, "SAMLResponse"));
+        browser.respondRedirect(REDIRECT_URI + "?state=x&code=saml-code");
+        keycloak.respondJson(200, "{\"access_token\":\"abc\",\"refresh_token\":\"refresh\"}");
+        keycloak.respondJson(204, null);
+
+        var result = client("secret").login();
+
+        assertTrue(result.ok(), result.message());
+        assertEquals(5, browser.requests.size());
+
+        var samlRequest = browser.requests.get(2);
+        assertEquals(HttpMethod.POST, samlRequest.getHttpMethod());
+        assertEquals(SAML_IDP_URL, samlRequest.getUrl().toString());
+        assertEquals("saml+message=", parameter(samlRequest, "SAMLRequest"));
+        assertEquals("relay-state", parameter(samlRequest, "RelayState"));
+
+        var loginRequest = browser.requests.get(3);
+        assertEquals(IDP_LOGIN_ACTION_URL, loginRequest.getUrl().toString());
+        assertEquals("user", parameter(loginRequest, "username"));
+        assertEquals("p&ss", parameter(loginRequest, "password"));
+
+        var samlResponse = browser.requests.get(4);
+        assertEquals(HttpMethod.POST, samlResponse.getHttpMethod());
+        assertEquals(SAML_BROKER_ENDPOINT_URL, samlResponse.getUrl().toString());
+        assertEquals("saml+message=", parameter(samlResponse, "SAMLResponse"));
+        assertEquals("relay-state", parameter(samlResponse, "RelayState"));
+
+        assertTrue(FakeKeycloak.body(keycloak.requests.get(0)).contains("code=saml-code"));
+    }
+
+    @Test
+    public void testIdpLoginFormNotFound() {
+        browser.respondHtml(200, LOGIN_PAGE);
+        browser.respondHtml(200, "<html><body><form><input name=\"other\"></form></body></html>");
+
+        var result = client("secret").login();
+
+        assertFalse(result.ok());
+        assertEquals("Login failed. Login form of identity provider not found.", result.message());
+        assertTrue(keycloak.requests.isEmpty());
     }
 
     @Test
