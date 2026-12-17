@@ -1,12 +1,12 @@
 package dk.medcom.healthcheck.client.videoapi.model;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 import java.time.OffsetDateTime;
 
 public record SchedulingInfo(String provisionStatus,
-                             @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss Z")
+                             @JsonDeserialize(using = VideoApiDateTimeDeserializer.class)
                              OffsetDateTime createdTime,
-                             @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss Z")
+                             @JsonDeserialize(using = VideoApiDateTimeDeserializer.class)
                              OffsetDateTime provisionTimestamp) {
 }
